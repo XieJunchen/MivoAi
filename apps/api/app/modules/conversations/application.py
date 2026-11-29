@@ -137,6 +137,7 @@ class ConversationService:
                     "status": message.status,
                     "reasoning": message.reasoning,
                     "reasoningTokens": message.reasoning_tokens,
+                    "toolCalls": list(message.tool_calls),
                 }
                 for message in messages
             ],
@@ -305,6 +306,7 @@ class ConversationService:
                     thread_id,
                 )
 
+            tool_calls: dict[str, dict[str, object]] = {}
             async for event in self._codex.chat(
                 command.message,
                 thread_id,
@@ -353,6 +355,45 @@ class ConversationService:
                 if event["type"] == "reasoning_usage":
                     self._repository.update_reasoning_tokens(
                         active_turn.local_turn_id or "", int(event.get("tokens") or 0)
+                    )
+                if event["type"] == "tool_started" and event.get("toolCallId"):
+                    tool_call_id = str(event["toolCallId"])
+                    tool_calls[tool_call_id] = {
+                        "id": tool_call_id,
+                        "name": str(event.get("tool") or "media_tool"),
+                        "status": "running",
+                        "arguments": event.get("arguments") or {},
+                    }
+                    self._repository.replace_tool_calls(
+                        active_turn.assistant_message_id or "",
+                        list(tool_calls.values()),
+                    )
+                if event["type"] == "tool_completed" and event.get("toolCallId"):
+                    tool_call_id = str(event["toolCallId"])
+                    current = tool_calls.get(tool_call_id, {})
+                    result_text = "\n".join(
+                        str(item.get("text") or "")
+                        for item in event.get("contentItems") or []
+                        if item.get("type") == "inputText" and item.get("text")
+                    )
+                    tool_calls[tool_call_id] = {
+                        **current,
+                        "id": tool_call_id,
+                        "name": str(
+                            event.get("tool") or current.get("name") or "media_tool"
+                        ),
+                        "status": (
+                            "failed" if event.get("success") is False else "completed"
+                        ),
+                        "arguments": (
+                            event.get("arguments") or current.get("arguments") or {}
+                        ),
+                        "result": result_text or current.get("result") or "",
+                        "durationMs": event.get("durationMs"),
+                    }
+                    self._repository.replace_tool_calls(
+                        active_turn.assistant_message_id or "",
+                        list(tool_calls.values()),
                     )
                 if event["type"] == "error":
                     error_message = str(event.get("message") or "Codex 回复失败")

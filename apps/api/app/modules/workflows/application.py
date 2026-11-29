@@ -17,7 +17,9 @@ from app.modules.workflows.domain import ComfyWorkflowRecord
 from app.modules.workflows.ports import (
     ComfyCatalogPort,
     WorkflowAssetRecorder,
+    WorkflowDefaultPreferencePort,
     WorkflowRepositoryPort,
+    WorkflowTemplateSource,
 )
 from app.shared.config import DEFAULT_COMFYUI_URL
 from app.shared.errors import AppServerError, ProviderConfigurationError
@@ -34,43 +36,80 @@ class WorkflowService:
         assets: WorkflowAssetRecorder,
         *,
         comfyui_url: str | None = None,
+        templates: WorkflowTemplateSource | None = None,
+        defaults: WorkflowDefaultPreferencePort | None = None,
     ) -> None:
         self._repository = repository
         self._comfyui = comfyui
         self._assets = assets
+        self._templates = templates
+        self._defaults = defaults
         self._base_url = (
             comfyui_url
             or os.getenv("ZAOJING_COMFYUI_URL", DEFAULT_COMFYUI_URL)
         ).strip().rstrip("/") or DEFAULT_COMFYUI_URL
 
+    def install_builtin_templates(self) -> dict[str, object]:
+        """Install missing portable templates without overwriting local edits."""
+
+        if not self._templates:
+            return {"installed": 0, "templates": 0}
+        templates = self._templates.list()
+        installed = 0
+        skipped = 0
+        for template in templates:
+            if self._repository.get_by_source_filename(
+                template.source_filename
+            ):
+                skipped += 1
+                continue
+            if self._repository.install_template(template):
+                installed += 1
+        return {
+            "installed": installed,
+            "skipped": skipped,
+            "templates": len(templates),
+        }
+
+    def _apply_template_default(
+        self,
+        record: ComfyWorkflowRecord,
+    ) -> None:
+        if not self._templates or not self._defaults:
+            return
+        template = next(
+            (
+                item
+                for item in self._templates.list()
+                if item.source_filename == record.source_filename
+            ),
+            None,
+        )
+        if template and template.default_for:
+            self._defaults.set_default_media_model_if_empty(
+                record.model_id,
+                template.default_for,
+            )
+
     async def discover(self) -> dict[str, object]:
         try:
             filenames = await self._comfyui.list_workflows(self._base_url)
         except AppServerError as exc:
+            imported = self._repository.list()
             return {
                 "comfyuiUrl": self._base_url,
                 "available": False,
                 "error": str(exc),
-                "workflows": [],
+                "workflows": [
+                    self._catalog_item(record, record.source_filename)
+                    for record in imported
+                ],
             }
         imported = {record.source_filename: record for record in self._repository.list()}
         workflows = []
         for filename in filenames:
             record = imported.get(filename)
-            workflows.append(
-                {
-                    "filename": filename,
-                    "imported": bool(record),
-                    "workflowId": record.id if record else None,
-                    "name": record.name if record else Path(filename).stem,
-                    "capability": record.capability if record else None,
-                    "status": record.status if record else "available",
-                    "modelId": record.model_id if record else None,
-                    "testAssetId": record.test_asset_id if record else None,
-                    "testMessage": record.test_message if record else None,
-                    "parameters": record.parameter_schema if record else [],
-                }
-            )
+            workflows.append(self._catalog_item(record, filename))
         return {
             "comfyuiUrl": self._base_url,
             "available": True,
@@ -207,6 +246,7 @@ class WorkflowService:
             message="工作流测试通过",
             success=True,
         )
+        self._apply_template_default(self._require(workflow_id))
         result = self._view(self._require(workflow_id))
         result["testAssetUrl"] = f"/api/assets/{asset_id}"
         result["testAssetUrls"] = [
@@ -292,6 +332,24 @@ class WorkflowService:
             "modelId": record.model_id,
             "testAssetId": record.test_asset_id,
             "testMessage": record.test_message,
+        }
+
+    @staticmethod
+    def _catalog_item(
+        record: ComfyWorkflowRecord | None,
+        filename: str,
+    ) -> dict[str, object]:
+        return {
+            "filename": filename,
+            "imported": bool(record),
+            "workflowId": record.id if record else None,
+            "name": record.name if record else Path(filename).stem,
+            "capability": record.capability if record else None,
+            "status": record.status if record else "available",
+            "modelId": record.model_id if record else None,
+            "testAssetId": record.test_asset_id if record else None,
+            "testMessage": record.test_message if record else None,
+            "parameters": record.parameter_schema if record else [],
         }
 
 

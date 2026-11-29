@@ -22,6 +22,14 @@ export function ConnectionsView() {
   const textModels = settings.models.filter((model) =>
     model.capabilities.includes("text"),
   );
+  const readyTextModels = textModels.filter(
+    (model) =>
+      model.integrationStatus === "ready" &&
+      (model.configured || model.providerId === "codex_local"),
+  ).length;
+  const passedTests = Object.values(results).filter(
+    (result) => result.success,
+  ).length;
 
   async function runTest(model: Model) {
     setTestingId(model.id);
@@ -51,8 +59,27 @@ export function ConnectionsView() {
   }
 
   return (
-    <main className="workbench-page model-page">
-      <h1 className="visually-hidden">连接与测试</h1>
+    <main className="workbench-page model-page connections-page">
+      <header className="page-heading compact workbench-page-heading">
+        <div>
+          <span className="eyebrow">能力目录</span>
+          <h1>连接与测试</h1>
+          <p>
+            选择默认文本模型、保存供应商密钥，并用一条短提示确认模型能够正常回复。
+          </p>
+        </div>
+        <div className="heading-status">
+          <span className="status-chip">{textModels.length} 个文本模型</span>
+          <span className="status-chip ready">
+            {readyTextModels} 个已配置
+          </span>
+          {passedTests > 0 && (
+            <span className="status-chip ready">
+              本次通过 {passedTests}
+            </span>
+          )}
+        </div>
+      </header>
       <ModelsSectionNav active="connections" />
 
       <section className="connections-layout">
@@ -106,7 +133,7 @@ export function ConnectionsView() {
             <label className="workbench-field model-test-prompt">
               <span>测试提示词</span>
               <textarea
-                rows={4}
+                rows={3}
                 value={testPrompt}
                 onChange={(event) => setTestPrompt(event.target.value)}
               />
@@ -126,10 +153,10 @@ export function ConnectionsView() {
         <section className="connections-model-list">
           <div className="connections-list-head">
             <div>
-              <span>文本模型</span>
-              <h2>连接状态与测试</h2>
+              <span>可用连接</span>
+              <h2>逐个测试模型</h2>
             </div>
-            <span>{textModels.length} 个模型</span>
+            <span>{readyTextModels} / {textModels.length} 已配置</span>
           </div>
           {textModels.map((model) => {
             const result = results[model.id];
@@ -142,9 +169,7 @@ export function ConnectionsView() {
                 </span>
                 <div className="connection-model-copy">
                   <strong>{model.name}</strong>
-                  <span>
-                    {model.providerName} · {model.modelKey}
-                  </span>
+                  <span>{model.providerName}</span>
                 </div>
                 <span
                   className={`model-status ${

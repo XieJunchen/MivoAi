@@ -1,12 +1,10 @@
 "use client";
 
 import {
-  CheckCircle2,
   Cpu,
   FlaskConical,
   Search,
   Sparkles,
-  Wifi,
 } from "lucide-react";
 import { useMemo, useState } from "react";
 import { useModelSettings } from "../../_features/models/useModelSettings";
@@ -96,54 +94,38 @@ export function ModelControlCenter() {
         <div className="heading-status">
           <span className="status-chip">{settings.models.length} 个模型</span>
           <span className="status-chip ready">{readyCount} 个已就绪</span>
+          <span className="status-chip model-default-chip">
+            默认：{settings.selectedModel?.name ?? "未选择"}
+          </span>
         </div>
       </header>
       <ModelsSectionNav active="catalog" />
 
-      <section className="model-summary-grid">
-        <article>
-          <Cpu size={20} />
-          <div>
-            <span>模型目录</span>
-            <strong>{settings.models.length}</strong>
-          </div>
-        </article>
-        <article>
-          <CheckCircle2 size={20} />
-          <div>
-            <span>已就绪</span>
-            <strong>{readyCount}</strong>
-          </div>
-        </article>
-        <article>
-          <Wifi size={20} />
-          <div>
-            <span>默认文本模型</span>
-            <strong>{settings.selectedModel?.name ?? "未选择"}</strong>
-          </div>
-        </article>
-      </section>
-
       <section className="model-catalog model-catalog-full">
         <div className="model-catalog-toolbar">
-          <div className="model-filter-bar">
-            {filters.map((item) => (
-              <button
-                key={item.id}
-                className={filter === item.id ? "active" : ""}
-                type="button"
-                onClick={() => setFilter(item.id)}
-              >
-                {item.label}
-              </button>
-            ))}
+          <div className="model-catalog-filter-group">
+            <div className="model-filter-bar">
+              {filters.map((item) => (
+                <button
+                  key={item.id}
+                  className={filter === item.id ? "active" : ""}
+                  type="button"
+                  onClick={() => setFilter(item.id)}
+                >
+                  {item.label}
+                </button>
+              ))}
+            </div>
+            <span className="model-catalog-count">
+              {visibleModels.length} / {settings.models.length}
+            </span>
           </div>
           <label className="model-catalog-search">
             <Search size={16} />
             <input
               value={search}
               onChange={(event) => setSearch(event.target.value)}
-              placeholder="搜索模型名称、ID 或供应商"
+              placeholder="搜索模型名称或供应商"
             />
           </label>
         </div>
@@ -197,10 +179,9 @@ export function ModelControlCenter() {
                       : "待接入"}
                   </span>
                 </div>
-                <code>{model.id}</code>
                 {model.kind === "comfy_workflow" && (
                   <span className="workflow-model-source">
-                    ComfyUI 工作流模型
+                    工作流模型
                   </span>
                 )}
                 <div className="model-capabilities">
@@ -211,7 +192,7 @@ export function ModelControlCenter() {
                   ))}
                 </div>
                 <div className="model-meta-row">
-                  <span>执行方式</span>
+                  <span>运行方式</span>
                   <strong>
                     {model.executionMode === "async" ? "异步任务" : "同步"}
                   </strong>

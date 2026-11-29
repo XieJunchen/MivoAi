@@ -39,6 +39,7 @@ from app.adapters.persistence.sqlite.workflows import (
 )
 from app.adapters.providers.media_gateway import MediaProviderGateway
 from app.adapters.providers.volcengine import VolcengineChatClient
+from app.adapters.workflows.templates import FileWorkflowTemplateSource
 from app.adapters.workspaces.conversations import ConversationWorkspaceManager
 from app.adapters.workspaces.drama import DramaWorkspaceManager
 from app.delivery.agent.media_tools import (
@@ -163,6 +164,8 @@ def build_container(
         comfyui_client,
         asset_service,
         comfyui_url=settings.comfyui_url,
+        templates=FileWorkflowTemplateSource(settings.workflow_templates_dir),
+        defaults=provider_service,
     )
     creative_quality_policy = CreativeProjectQualityPolicy()
     conversation_service = ConversationService(

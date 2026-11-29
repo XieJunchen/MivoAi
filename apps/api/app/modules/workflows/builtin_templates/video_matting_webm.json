@@ -1,0 +1,593 @@
+{
+  "slug": "video_matting_webm",
+  "version": 1,
+  "sourceFilename": "mivo_std_video_matting.json",
+  "name": "视频透明抠像 WebM",
+  "capability": "video_processing",
+  "defaultFor": null,
+  "sourceFingerprint": "75e579d0dae4f32b43bd365bfe688aaa23948e28115891474b8af70934b9d2e3",
+  "workflow": {
+    "apiGraph": {
+      "1": {
+        "class_type": "VHS_LoadVideo",
+        "inputs": {
+          "video": "source.mp4",
+          "force_rate": 0,
+          "custom_width": 0,
+          "custom_height": 0,
+          "frame_load_cap": 0,
+          "skip_first_frames": 0,
+          "select_every_nth": 1,
+          "format": "AnimateDiff"
+        }
+      },
+      "2": {
+        "class_type": "Image Rembg (Remove Background)",
+        "inputs": {
+          "images": [
+            "1",
+            0
+          ],
+          "transparency": true,
+          "model": "isnet-general-use",
+          "post_processing": true,
+          "only_mask": false,
+          "alpha_matting": true,
+          "alpha_matting_foreground_threshold": 240,
+          "alpha_matting_background_threshold": 10,
+          "alpha_matting_erode_size": 10,
+          "background_color": "none"
+        }
+      },
+      "3": {
+        "class_type": "VHS_VideoCombine",
+        "inputs": {
+          "images": [
+            "2",
+            0
+          ],
+          "frame_rate": [
+            "4",
+            0
+          ],
+          "loop_count": 0,
+          "filename_prefix": "mivo_video_matting",
+          "format": "video/webm",
+          "pingpong": false,
+          "save_output": true,
+          "pix_fmt": "yuva420p",
+          "crf": 20,
+          "save_metadata": true,
+          "trim_to_audio": false
+        }
+      },
+      "4": {
+        "class_type": "VHS_VideoInfoLoaded",
+        "inputs": {
+          "video_info": [
+            "1",
+            3
+          ]
+        }
+      }
+    },
+    "bindings": {
+      "prompt": null,
+      "negativePrompt": null,
+      "width": null,
+      "height": null,
+      "seed": null,
+      "count": null,
+      "length": null,
+      "fps": null
+    },
+    "parameters": [
+      {
+        "key": "videos",
+        "label": "参考视频",
+        "type": "assets",
+        "assetType": "video",
+        "required": true,
+        "min": 1,
+        "max": 1,
+        "bindings": [
+          {
+            "assetIndex": 0,
+            "nodeId": "1",
+            "field": "video"
+          }
+        ]
+      }
+    ],
+    "inputCatalog": [
+      {
+        "id": "1:video",
+        "nodeId": "1",
+        "nodeType": "VHS_LoadVideo",
+        "nodeTitle": "Load Video (Upload) 🎥🅥🅗🅢",
+        "field": "video",
+        "fieldLabel": "video",
+        "label": "Load Video (Upload) 🎥🅥🅗🅢 / video",
+        "type": "video",
+        "default": "source.mp4",
+        "linked": false,
+        "assetType": "video",
+        "options": [
+          "0 (1).mp4",
+          "0 (2).mp4",
+          "0 (3).mp4",
+          "0 (4).mp4",
+          "0.mp4",
+          "05706cbb8854938abdb200543a4a14de_raw.mp4",
+          "3fa8bb95-ee00-4772-9eaa-7413ffd46ceb.webm",
+          "4da493f7e238f743a1b01eadb57d62a8_20250629180733.mp4",
+          "7e7c4bd0a28ef7c8e9480e2c6de6e19c_20250629170733.mp4",
+          "884a4d1c86edc6e6a965cd66d566ac91_20250629170500.mp4",
+          "AnimateDiff_00007.gif",
+          "AnimateDiff_00019-audio.mp4",
+          "AnimateDiff_00022.mp4",
+          "AnimateDiff_00023.mp4",
+          "AnimateDiff_00025-audio.mp4",
+          "ComfyUI_00002_.mp4",
+          "MiniMax_H3_00007_.mp4",
+          "e380bf2d-5fe2-4bce-b72f-cbfd5e7b0fa6.webm",
+          "整段_00001_p80-audio_mryea_1763557088.mp4",
+          "标准_老人手持燃烧的长杖在雪地小径上缓慢行走_火焰将沿途积雪融化成水珠.mp4"
+        ]
+      },
+      {
+        "id": "1:force_rate",
+        "nodeId": "1",
+        "nodeType": "VHS_LoadVideo",
+        "nodeTitle": "Load Video (Upload) 🎥🅥🅗🅢",
+        "field": "force_rate",
+        "fieldLabel": "force_rate",
+        "label": "Load Video (Upload) 🎥🅥🅗🅢 / force_rate",
+        "type": "number",
+        "default": 0,
+        "linked": false
+      },
+      {
+        "id": "1:custom_width",
+        "nodeId": "1",
+        "nodeType": "VHS_LoadVideo",
+        "nodeTitle": "Load Video (Upload) 🎥🅥🅗🅢",
+        "field": "custom_width",
+        "fieldLabel": "custom_width",
+        "label": "Load Video (Upload) 🎥🅥🅗🅢 / custom_width",
+        "type": "integer",
+        "default": 0,
+        "linked": false
+      },
+      {
+        "id": "1:custom_height",
+        "nodeId": "1",
+        "nodeType": "VHS_LoadVideo",
+        "nodeTitle": "Load Video (Upload) 🎥🅥🅗🅢",
+        "field": "custom_height",
+        "fieldLabel": "custom_height",
+        "label": "Load Video (Upload) 🎥🅥🅗🅢 / custom_height",
+        "type": "integer",
+        "default": 0,
+        "linked": false
+      },
+      {
+        "id": "1:frame_load_cap",
+        "nodeId": "1",
+        "nodeType": "VHS_LoadVideo",
+        "nodeTitle": "Load Video (Upload) 🎥🅥🅗🅢",
+        "field": "frame_load_cap",
+        "fieldLabel": "frame_load_cap",
+        "label": "Load Video (Upload) 🎥🅥🅗🅢 / frame_load_cap",
+        "type": "integer",
+        "default": 0,
+        "linked": false
+      },
+      {
+        "id": "1:skip_first_frames",
+        "nodeId": "1",
+        "nodeType": "VHS_LoadVideo",
+        "nodeTitle": "Load Video (Upload) 🎥🅥🅗🅢",
+        "field": "skip_first_frames",
+        "fieldLabel": "skip_first_frames",
+        "label": "Load Video (Upload) 🎥🅥🅗🅢 / skip_first_frames",
+        "type": "integer",
+        "default": 0,
+        "linked": false
+      },
+      {
+        "id": "1:select_every_nth",
+        "nodeId": "1",
+        "nodeType": "VHS_LoadVideo",
+        "nodeTitle": "Load Video (Upload) 🎥🅥🅗🅢",
+        "field": "select_every_nth",
+        "fieldLabel": "select_every_nth",
+        "label": "Load Video (Upload) 🎥🅥🅗🅢 / select_every_nth",
+        "type": "integer",
+        "default": 1,
+        "linked": false
+      },
+      {
+        "id": "1:format",
+        "nodeId": "1",
+        "nodeType": "VHS_LoadVideo",
+        "nodeTitle": "Load Video (Upload) 🎥🅥🅗🅢",
+        "field": "format",
+        "fieldLabel": "format",
+        "label": "Load Video (Upload) 🎥🅥🅗🅢 / format",
+        "type": "string",
+        "default": "AnimateDiff",
+        "linked": false,
+        "options": [
+          "None",
+          "AnimateDiff",
+          "Mochi",
+          "LTXV",
+          "Hunyuan",
+          "Cosmos",
+          "Wan"
+        ]
+      },
+      {
+        "id": "2:transparency",
+        "nodeId": "2",
+        "nodeType": "Image Rembg (Remove Background)",
+        "nodeTitle": "Image Rembg (Remove Background)",
+        "field": "transparency",
+        "fieldLabel": "transparency",
+        "label": "Image Rembg (Remove Background) / transparency",
+        "type": "boolean",
+        "default": true,
+        "linked": false
+      },
+      {
+        "id": "2:model",
+        "nodeId": "2",
+        "nodeType": "Image Rembg (Remove Background)",
+        "nodeTitle": "Image Rembg (Remove Background)",
+        "field": "model",
+        "fieldLabel": "model",
+        "label": "Image Rembg (Remove Background) / model",
+        "type": "string",
+        "default": "isnet-general-use",
+        "linked": false,
+        "options": [
+          "u2net",
+          "u2netp",
+          "u2net_human_seg",
+          "silueta",
+          "isnet-general-use",
+          "isnet-anime"
+        ]
+      },
+      {
+        "id": "2:post_processing",
+        "nodeId": "2",
+        "nodeType": "Image Rembg (Remove Background)",
+        "nodeTitle": "Image Rembg (Remove Background)",
+        "field": "post_processing",
+        "fieldLabel": "post_processing",
+        "label": "Image Rembg (Remove Background) / post_processing",
+        "type": "boolean",
+        "default": true,
+        "linked": false
+      },
+      {
+        "id": "2:only_mask",
+        "nodeId": "2",
+        "nodeType": "Image Rembg (Remove Background)",
+        "nodeTitle": "Image Rembg (Remove Background)",
+        "field": "only_mask",
+        "fieldLabel": "only_mask",
+        "label": "Image Rembg (Remove Background) / only_mask",
+        "type": "boolean",
+        "default": false,
+        "linked": false
+      },
+      {
+        "id": "2:alpha_matting",
+        "nodeId": "2",
+        "nodeType": "Image Rembg (Remove Background)",
+        "nodeTitle": "Image Rembg (Remove Background)",
+        "field": "alpha_matting",
+        "fieldLabel": "alpha_matting",
+        "label": "Image Rembg (Remove Background) / alpha_matting",
+        "type": "boolean",
+        "default": true,
+        "linked": false
+      },
+      {
+        "id": "2:alpha_matting_foreground_threshold",
+        "nodeId": "2",
+        "nodeType": "Image Rembg (Remove Background)",
+        "nodeTitle": "Image Rembg (Remove Background)",
+        "field": "alpha_matting_foreground_threshold",
+        "fieldLabel": "alpha_matting_foreground_threshold",
+        "label": "Image Rembg (Remove Background) / alpha_matting_foreground_threshold",
+        "type": "integer",
+        "default": 240,
+        "linked": false
+      },
+      {
+        "id": "2:alpha_matting_background_threshold",
+        "nodeId": "2",
+        "nodeType": "Image Rembg (Remove Background)",
+        "nodeTitle": "Image Rembg (Remove Background)",
+        "field": "alpha_matting_background_threshold",
+        "fieldLabel": "alpha_matting_background_threshold",
+        "label": "Image Rembg (Remove Background) / alpha_matting_background_threshold",
+        "type": "integer",
+        "default": 10,
+        "linked": false
+      },
+      {
+        "id": "2:alpha_matting_erode_size",
+        "nodeId": "2",
+        "nodeType": "Image Rembg (Remove Background)",
+        "nodeTitle": "Image Rembg (Remove Background)",
+        "field": "alpha_matting_erode_size",
+        "fieldLabel": "alpha_matting_erode_size",
+        "label": "Image Rembg (Remove Background) / alpha_matting_erode_size",
+        "type": "integer",
+        "default": 10,
+        "linked": false
+      },
+      {
+        "id": "2:background_color",
+        "nodeId": "2",
+        "nodeType": "Image Rembg (Remove Background)",
+        "nodeTitle": "Image Rembg (Remove Background)",
+        "field": "background_color",
+        "fieldLabel": "background_color",
+        "label": "Image Rembg (Remove Background) / background_color",
+        "type": "string",
+        "default": "none",
+        "linked": false,
+        "options": [
+          "none",
+          "black",
+          "white",
+          "magenta",
+          "chroma green",
+          "chroma blue"
+        ]
+      },
+      {
+        "id": "3:frame_rate",
+        "nodeId": "3",
+        "nodeType": "VHS_VideoCombine",
+        "nodeTitle": "Video Combine 🎥🅥🅗🅢",
+        "field": "frame_rate",
+        "fieldLabel": "frame_rate",
+        "label": "Video Combine 🎥🅥🅗🅢 / frame_rate",
+        "type": "number",
+        "default": 24,
+        "linked": true,
+        "linkedTo": [
+          "4",
+          0
+        ]
+      },
+      {
+        "id": "3:loop_count",
+        "nodeId": "3",
+        "nodeType": "VHS_VideoCombine",
+        "nodeTitle": "Video Combine 🎥🅥🅗🅢",
+        "field": "loop_count",
+        "fieldLabel": "loop_count",
+        "label": "Video Combine 🎥🅥🅗🅢 / loop_count",
+        "type": "integer",
+        "default": 0,
+        "linked": false
+      },
+      {
+        "id": "3:filename_prefix",
+        "nodeId": "3",
+        "nodeType": "VHS_VideoCombine",
+        "nodeTitle": "Video Combine 🎥🅥🅗🅢",
+        "field": "filename_prefix",
+        "fieldLabel": "filename_prefix",
+        "label": "Video Combine 🎥🅥🅗🅢 / filename_prefix",
+        "type": "string",
+        "default": "mivo_video_matting",
+        "linked": false
+      },
+      {
+        "id": "3:format",
+        "nodeId": "3",
+        "nodeType": "VHS_VideoCombine",
+        "nodeTitle": "Video Combine 🎥🅥🅗🅢",
+        "field": "format",
+        "fieldLabel": "format",
+        "label": "Video Combine 🎥🅥🅗🅢 / format",
+        "type": "string",
+        "default": "video/webm",
+        "linked": false,
+        "options": [
+          "image/gif",
+          "image/webp",
+          "video/16bit-png",
+          "video/8bit-png",
+          "video/av1-webm",
+          "video/ffmpeg-gif",
+          "video/ffv1-mkv",
+          "video/h264-mp4",
+          "video/h265-mp4",
+          "video/nvenc_av1-mp4",
+          "video/nvenc_h264-mp4",
+          "video/nvenc_hevc-mp4",
+          "video/ProRes",
+          "video/webm"
+        ]
+      },
+      {
+        "id": "3:pingpong",
+        "nodeId": "3",
+        "nodeType": "VHS_VideoCombine",
+        "nodeTitle": "Video Combine 🎥🅥🅗🅢",
+        "field": "pingpong",
+        "fieldLabel": "pingpong",
+        "label": "Video Combine 🎥🅥🅗🅢 / pingpong",
+        "type": "boolean",
+        "default": false,
+        "linked": false
+      },
+      {
+        "id": "3:save_output",
+        "nodeId": "3",
+        "nodeType": "VHS_VideoCombine",
+        "nodeTitle": "Video Combine 🎥🅥🅗🅢",
+        "field": "save_output",
+        "fieldLabel": "save_output",
+        "label": "Video Combine 🎥🅥🅗🅢 / save_output",
+        "type": "boolean",
+        "default": true,
+        "linked": false
+      },
+      {
+        "id": "3:pix_fmt",
+        "nodeId": "3",
+        "nodeType": "VHS_VideoCombine",
+        "nodeTitle": "Video Combine 🎥🅥🅗🅢",
+        "field": "pix_fmt",
+        "fieldLabel": "pix_fmt",
+        "label": "Video Combine 🎥🅥🅗🅢 / pix_fmt",
+        "type": "string",
+        "default": "yuva420p",
+        "linked": false
+      },
+      {
+        "id": "3:crf",
+        "nodeId": "3",
+        "nodeType": "VHS_VideoCombine",
+        "nodeTitle": "Video Combine 🎥🅥🅗🅢",
+        "field": "crf",
+        "fieldLabel": "crf",
+        "label": "Video Combine 🎥🅥🅗🅢 / crf",
+        "type": "integer",
+        "default": 20,
+        "linked": false
+      },
+      {
+        "id": "3:save_metadata",
+        "nodeId": "3",
+        "nodeType": "VHS_VideoCombine",
+        "nodeTitle": "Video Combine 🎥🅥🅗🅢",
+        "field": "save_metadata",
+        "fieldLabel": "save_metadata",
+        "label": "Video Combine 🎥🅥🅗🅢 / save_metadata",
+        "type": "boolean",
+        "default": true,
+        "linked": false
+      },
+      {
+        "id": "3:trim_to_audio",
+        "nodeId": "3",
+        "nodeType": "VHS_VideoCombine",
+        "nodeTitle": "Video Combine 🎥🅥🅗🅢",
+        "field": "trim_to_audio",
+        "fieldLabel": "trim_to_audio",
+        "label": "Video Combine 🎥🅥🅗🅢 / trim_to_audio",
+        "type": "boolean",
+        "default": false,
+        "linked": false
+      }
+    ],
+    "topology": {
+      "nodes": [
+        {
+          "id": "1",
+          "classType": "VHS_LoadVideo",
+          "title": "VHS_LoadVideo",
+          "pos": [
+            -950,
+            0
+          ],
+          "size": [
+            320,
+            500
+          ],
+          "mode": 0,
+          "subgraph": false
+        },
+        {
+          "id": "2",
+          "classType": "Image Rembg (Remove Background)",
+          "title": "Image Rembg (Remove Background)",
+          "pos": [
+            -480,
+            0
+          ],
+          "size": [
+            380,
+            430
+          ],
+          "mode": 0,
+          "subgraph": false
+        },
+        {
+          "id": "3",
+          "classType": "VHS_VideoCombine",
+          "title": "VHS_VideoCombine",
+          "pos": [
+            20,
+            0
+          ],
+          "size": [
+            340,
+            540
+          ],
+          "mode": 0,
+          "subgraph": false
+        },
+        {
+          "id": "4",
+          "classType": "VHS_VideoInfoLoaded",
+          "title": "VHS_VideoInfoLoaded",
+          "pos": [
+            -480,
+            500
+          ],
+          "size": [
+            300,
+            180
+          ],
+          "mode": 0,
+          "subgraph": false
+        }
+      ],
+      "links": [
+        {
+          "originId": "1",
+          "originSlot": 0,
+          "targetId": "2",
+          "targetSlot": 0,
+          "type": "IMAGE"
+        },
+        {
+          "originId": "2",
+          "originSlot": 0,
+          "targetId": "3",
+          "targetSlot": 0,
+          "type": "IMAGE"
+        },
+        {
+          "originId": "1",
+          "originSlot": 3,
+          "targetId": "4",
+          "targetSlot": 0,
+          "type": "VHS_VIDEOINFO"
+        },
+        {
+          "originId": "4",
+          "originSlot": 0,
+          "targetId": "3",
+          "targetSlot": 4,
+          "type": "FLOAT"
+        }
+      ],
+      "source": "ui_workflow"
+    },
+    "outputNodeId": "3"
+  }
+}

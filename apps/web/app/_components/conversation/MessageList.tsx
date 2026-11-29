@@ -8,6 +8,7 @@ import {
 import type { RefObject } from "react";
 import Markdown from "react-markdown";
 import remarkGfm from "remark-gfm";
+import { messageMedia } from "../../_features/chat/media";
 import type { ChatMessage } from "../../_features/chat/types";
 import { backendResourceUrl } from "../../../shared/ui/backend-resource";
 import { ReasoningPanel } from "./ReasoningPanel";
@@ -34,8 +35,10 @@ export function MessageList({
           加载更早消息
         </button>
       )}
-      {messages.map((message) => (
-        <article className={`message ${message.role}`} key={message.id}>
+      {messages.map((message) => {
+        const media = messageMedia(message);
+        return (
+          <article className={`message ${message.role}`} key={message.id}>
           {message.role === "assistant" && (
             <div className="avatar">
               <Sparkles size={15} />
@@ -84,6 +87,61 @@ export function MessageList({
                 ))}
               </div>
             ) : null}
+            {media.length > 0 && (
+              <div className="message-media-grid">
+                {media.map((item) => (
+                  <div
+                    className={`message-media-item ${item.kind}`}
+                    key={item.key}
+                  >
+                    {item.kind === "video" ? (
+                      <video
+                        src={backendResourceUrl(item.url)}
+                        controls
+                        playsInline
+                        preload="metadata"
+                      >
+                        当前浏览器不支持播放该视频。
+                      </video>
+                    ) : item.kind === "audio" ? (
+                      <audio
+                        src={backendResourceUrl(item.url)}
+                        controls
+                        preload="metadata"
+                      />
+                    ) : item.kind === "image" ? (
+                      <a
+                        className="message-image-link"
+                        href={backendResourceUrl(item.url)}
+                        target="_blank"
+                        rel="noreferrer"
+                        title="打开原图"
+                      >
+                        <img
+                          className="message-image"
+                          src={backendResourceUrl(item.url)}
+                          alt={
+                            item.assetId
+                              ? `生成图片 ${item.assetId.slice(0, 8)}`
+                              : "生成图片"
+                          }
+                          loading="lazy"
+                        />
+                      </a>
+                    ) : (
+                      <a
+                        className="message-media-file"
+                        href={backendResourceUrl(item.url)}
+                        target="_blank"
+                        rel="noreferrer"
+                      >
+                        打开生成文件
+                      </a>
+                    )}
+                  </div>
+                ))}
+              </div>
+            )}
             <div className="markdown">
               <Markdown
                 remarkPlugins={[remarkGfm]}
@@ -130,8 +188,9 @@ export function MessageList({
               <span className="message-error">连接出现问题</span>
             )}
           </div>
-        </article>
-      ))}
+          </article>
+        );
+      })}
       <div ref={bottomRef} />
     </div>
   );

@@ -77,6 +77,7 @@ class Database:
                     role TEXT NOT NULL CHECK(role IN ('user', 'assistant')),
                     content TEXT NOT NULL DEFAULT '',
                     status TEXT NOT NULL DEFAULT 'done',
+                    tool_calls_json TEXT NOT NULL DEFAULT '[]',
                     created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
                     updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
                     FOREIGN KEY(session_id) REFERENCES sessions(id),
@@ -600,6 +601,12 @@ class Database:
             )
             self._add_column_if_missing(
                 connection, "models", "config_json", "TEXT NOT NULL DEFAULT '{}'"
+            )
+            self._add_column_if_missing(
+                connection,
+                "messages",
+                "tool_calls_json",
+                "TEXT NOT NULL DEFAULT '[]'",
             )
             self._add_column_if_missing(
                 connection,

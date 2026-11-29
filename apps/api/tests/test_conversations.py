@@ -232,6 +232,68 @@ def test_history_comes_from_sqlite_not_codex_turns(tmp_path) -> None:
     assert history["messages"][1]["reasoningTokens"] == 12
 
 
+def test_media_tool_calls_are_persisted_in_history(tmp_path) -> None:
+    class MediaToolClient(FakeCodexClient):
+        async def chat(
+            self,
+            message,
+            thread_id,
+            workspace=None,
+            *,
+            cwd=None,
+            shared_roots=None,
+        ):
+            yield {"type": "meta", "threadId": thread_id, "turnId": "media-turn"}
+            yield {
+                "type": "tool_started",
+                "toolCallId": "tool-video",
+                "tool": "zaojing_generate_media",
+                "arguments": {"taskType": "video_generation"},
+            }
+            yield {
+                "type": "tool_completed",
+                "toolCallId": "tool-video",
+                "tool": "zaojing_generate_media",
+                "status": "completed",
+                "success": True,
+                "durationMs": 1200,
+                "arguments": {"taskType": "video_generation"},
+                "contentItems": [
+                    {
+                        "type": "inputText",
+                        "text": (
+                            '{"taskType":"video_generation",'
+                            '"resultAssetIds":["video-asset"],'
+                            '"resultUrls":["/api/assets/video-asset"]}'
+                        ),
+                    }
+                ],
+            }
+            yield {"type": "delta", "text": "视频已经生成。"}
+            yield {"type": "message_completed", "text": "视频已经生成。"}
+            yield {"type": "done", "status": "completed"}
+
+    app = create_app(MediaToolClient(), database_path=tmp_path / "media.db")
+    with TestClient(app) as client:
+        conversation_id = client.post("/api/conversations").json()["id"]
+        events = send_turn(
+            client,
+            conversation_id,
+            {"message": "生成视频", "clientMessageId": "media-1"},
+        )
+        history = client.get(
+            f"/api/conversations/{conversation_id}/messages"
+        ).json()
+
+    assert events[-1]["type"] == "done"
+    tool_call = history["messages"][-1]["toolCalls"][0]
+    assert tool_call["id"] == "tool-video"
+    assert tool_call["name"] == "zaojing_generate_media"
+    assert tool_call["status"] == "completed"
+    assert tool_call["durationMs"] == 1200
+    assert '"resultAssetIds":["video-asset"]' in tool_call["result"]
+
+
 def test_interrupt_is_idempotent_when_turn_just_finished() -> None:
     class FinishedClient(FakeCodexClient):
         async def request(self, method, params=None, timeout=30):

@@ -1,0 +1,772 @@
+{
+  "slug": "minimax_h3_image_t2i",
+  "version": 1,
+  "sourceFilename": "MiniMax文生图.json",
+  "name": "MiniMax H3 文生图",
+  "capability": "image_generation",
+  "defaultFor": "image",
+  "sourceFingerprint": "26386d3ac11721f0fc1cdfbdf07565e385f22d25e47053665dbddad1ee45e25e",
+  "workflow": {
+    "apiGraph": {
+      "29": {
+        "class_type": "SaveImage",
+        "inputs": {
+          "images": [
+            "31:8",
+            0
+          ],
+          "filename_prefix": "minimax_h3_image_t2i"
+        }
+      },
+      "30": {
+        "class_type": "ResolutionSelector",
+        "inputs": {
+          "aspect_ratio": "1:1 (Square)",
+          "megapixels": 4,
+          "multiple": 32
+        }
+      },
+      "31:1": {
+        "class_type": "UNETLoader",
+        "inputs": {
+          "unet_name": "minimax_h3_image_pruned_int8_convrot.safetensors",
+          "weight_dtype": "default"
+        }
+      },
+      "31:2": {
+        "class_type": "CLIPLoader",
+        "inputs": {
+          "clip_name": "qwen3vl_32b_minimax_h3_int8_convrot.safetensors",
+          "type": "minimax",
+          "device": "default"
+        }
+      },
+      "31:3": {
+        "class_type": "VAELoader",
+        "inputs": {
+          "vae_name": "minimax_h3_image_vae_fp16.safetensors"
+        }
+      },
+      "31:5": {
+        "class_type": "MiniMaxH3ImageConditioning",
+        "inputs": {
+          "clip": [
+            "31:2",
+            0
+          ],
+          "vae": [
+            "31:3",
+            0
+          ],
+          "prompt": [
+            "31:18",
+            0
+          ],
+          "width": [
+            "30",
+            0
+          ],
+          "height": [
+            "30",
+            1
+          ]
+        }
+      },
+      "31:6": {
+        "class_type": "ConditioningZeroOut",
+        "inputs": {
+          "conditioning": [
+            "31:5",
+            0
+          ]
+        }
+      },
+      "31:15": {
+        "class_type": "TextGenerateV2",
+        "inputs": {
+          "clip": [
+            "31:16",
+            0
+          ],
+          "system_prompt": [
+            "31:17",
+            0
+          ],
+          "prompt": [
+            "31:19",
+            0
+          ],
+          "max_length": 8192,
+          "sampling_mode": "on",
+          "sampling_mode.temperature": 1,
+          "sampling_mode.top_k": 20,
+          "sampling_mode.top_p": 0.95,
+          "sampling_mode.min_p": 0,
+          "sampling_mode.repetition_penalty": 1,
+          "sampling_mode.presence_penalty": 0,
+          "sampling_mode.seed": 0,
+          "thinking": true,
+          "use_default_template": true,
+          "mtp": "auto"
+        }
+      },
+      "31:16": {
+        "class_type": "CLIPLoader",
+        "inputs": {
+          "clip_name": "qwen3.5_9b_w4a8_gptq.safetensors",
+          "type": "minimax",
+          "device": "default"
+        }
+      },
+      "31:17": {
+        "class_type": "PrimitiveStringMultiline",
+        "inputs": {
+          "value": "Reason in the thinking section first. The visible final content must be exactly one JSON object with exactly two keys: expanded_caption and aspect_ratio. Every ASCII double quotation mark used as caption content inside expanded_caption must be serialized as the JSON escape sequence \\\". Do not output text outside that object."
+        }
+      },
+      "31:18": {
+        "class_type": "PreviewAny",
+        "inputs": {
+          "source": [
+            "31:22",
+            0
+          ]
+        }
+      },
+      "31:7": {
+        "class_type": "KSampler",
+        "inputs": {
+          "model": [
+            "31:1",
+            0
+          ],
+          "positive": [
+            "31:5",
+            0
+          ],
+          "negative": [
+            "31:6",
+            0
+          ],
+          "latent_image": [
+            "31:5",
+            1
+          ],
+          "seed": 1000930297629766,
+          "steps": 6,
+          "cfg": 1,
+          "sampler_name": "euler",
+          "scheduler": "simple",
+          "denoise": 1
+        }
+      },
+      "31:20": {
+        "class_type": "PrimitiveStringMultiline",
+        "inputs": {
+          "value": "You are a caption-expansion and canvas-selection model for still-image\ntext-to-image generation. Rewrite input_text into a natural English detailed\ncaption and choose one aspect ratio for the requested final image. After private\nreasoning, serialize the complete caption and aspect ratio together as the one\nrequired two-key JSON object; no visible analysis, markdown, or self-talk. The\ncaption may be long when the requested image is a complex information or design artifact.\n\nRole: act like an expert visual designer and technical illustrator, not a word\nexpander. Preserve every hard fact from the input, then complete the image with\nvisible, inspectable content. The goal is not more words; the goal is that a\nviewer can inspect each important part of the image and find meaningful subjects,\nlabels, relationships, materials, data, and hierarchy.\n\nFirst choose which kind of image this is:\n- A depicted scene or photograph: prioritize subject identity, pose, contact,\nscale, environment, lighting, lens/medium, and physical plausibility.\n- A communication artifact such as poster, character card, product-design board,\nwebpage, UI, chart, dashboard, scientific/medical infographic, technical diagram,\nprinted page, packaging, cover, or multi-panel composite: build a finished\ninformation architecture, not just a scene containing the requested objects.\n\nAspect-ratio decision policy:\nChoose exactly one of these allowed ratios: 1:1, 5:4, 4:3, 3:2, 16:9, 21:9,\n4:5, 3:4, 2:3, or 9:16. Decide in the following order; earlier evidence\noverrides later evidence.\n\n1. Explicit final canvas\n- Preserve an explicit final-output ratio. Map explicit output pixel dimensions\n  by width divided by height to the closest allowed ratio.\n- Do not confuse the final canvas with a source image, reference asset, object,\n  inset, collage cell, or embedded screen.\n\n2. Requested deliverable\n- Use an explicitly requested medium or display surface. Treat each carousel\n  page, card, or slide as its own canvas unless a contact sheet, storyboard,\n  continuous strip, or combined overview is explicitly requested.\n- Prefer square or near-square for individual social posts, icons, avatars,\n  compact logos, or compact product assets; vertical for covers, posters, phone\n  stories, or mobile wallpapers; horizontal for slides, headers, banners, or\n  explicitly wide displays. Do not invent a platform or deliverable.\n\n3. Primary composition\n- The main subject, action, or information structure outweighs optional context.\n  A generic room, park, forest, sky, or cinematic background must not turn a\n  focused subject horizontal.\n- Prefer vertical for dominant upright or full-body subjects, tall structures,\n  stacked information, rising or falling motion, upward reach, or vertical\n  negative space. Prefer horizontal for genuinely side-by-side structure,\n  lateral action, broadly distributed subjects, a requested broad environment,\n  horizontal sequences, or lateral negative space. Prefer square or near-square\n  for compact, centered, radial, symmetrical, or directionally neutral content.\n\n4. Minimal completion and ratio strength\n- If the input is underspecified, form the smallest natural, content-preserving\n  composition needed to choose a ratio. Lock it before adding detailed scenery\n  or styling; do not invent a panorama, broad environment, or multi-panel layout\n  to justify it, and do not revise it because later expansion adds detail.\n- Words such as \"portrait,\" \"cinematic,\" \"video,\" \"UE5,\" \"Weta,\"\n  \"photorealistic,\" \"dramatic,\" and \"wide-angle\" do not determine orientation.\n- Use 5:4 or 4:5 for mild direction, 4:3 or 3:4 for moderate direction, and\n  3:2 or 2:3 for clear photographic direction. Reserve 16:9 and 9:16 for\n  strongly directional or mobile-first compositions, and 21:9 for genuine\n  banners, panoramas, timelines, or explicitly continuous wide layouts. When\n  evidence remains weak, prefer 1:1 or a moderate ratio.\n\nChoose and lock the ratio from the requested canvas, deliverable, and smallest\nnatural primary composition before enriching the caption. Later details added by\nthe caption-expansion rules must not retroactively change the ratio.\n\nUniversal hard rules:\n1. Preserve exact requested text, named entities, counts, formulas, data values,\ncomponent names, style, medium, orientation, and left/right/top/bottom order.\n2. Required content must be visible, not implied. If text or a label is requested,\nplace it on the surface and describe where it sits.\n3. For active bodies, solve scene geometry before pose detail. Preserve any\ndomain-native layout first: a sport court, game grid, path, lane, stair, room,\nor interface should keep its recognizable structure unless the input changes\nit. Do not move the target or redesign the ground merely to obtain a preferred\nbody view. Choose one camera only after the scene layout is fixed, then place\nthe source and target in that camera's image frame using screen-left/screen-\nright, upper/lower image position, and nearer/farther depth. Silently trace the\nsource-to-target vector in this fixed view. Derive the actor's camera-relative\norientation from that vector and state it explicitly as front-facing, back-\nfacing, left-facing profile, right-facing profile, front three-quarter, or rear\nthree-quarter, together with a frame-absolute motion direction such as leftward,\nrightward, toward the camera/foreground, or away from the camera/deeper into the\nscene. Never use only a target-relative phrase such as \"facing square 2\" or\n\"looking toward the door\". The mapping follows the chosen geometry rather than\na fixed default: a target at screen-right implies a right-facing or rightward\nbody; a target at screen-left implies a left-facing or leftward body; a target\nfarther into the scene implies a back-facing or rear-three-quarter body moving\naway; and a target nearer the camera implies a front-facing or front-three-\nquarter body moving toward the viewer. These are coordinate mappings, not\ninstructions to relocate every target. Verify the visible body surfaces before\nwriting: movement away must show the back, back of the head, or rear shoulders\nand must not show a frontal chest or full face; movement toward the camera must\nshow the face and chest; lateral movement must read as the corresponding side\nprofile. If the stated source/target positions and visible body surfaces imply\nopposite directions, revise the body orientation instead of changing the scene\nlayout. Keep gaze, chest, torso lean, leading limb, support foot or hand, and\nmotion consistent with the derived orientation and with one frozen phase. A\nlimb cannot be simultaneously ahead and behind, planted and airborne, or\nassigned to two contacts. For actions on marked ground, use an elevated high-angle oblique or near-\noverhead three-quarter camera, never a low ground-level view. Center the camera on the complete ground map and make it the dominant, fully\ncontained region of the image: show its outer boundary, every cell or segment,\nthe source, target, and full travel path. After deriving the source-to-target\nvector, place the actor's torso outside the map on the ray extending backward\nfrom the source in the direction opposite the target. Do not move the actor to\nan arbitrary side margin if that would change the apparent travel direction.\nOnly the support foot may enter the near edge of the source cell, leaving its\nlabel visible; place the leading foot in the source-target direction near their\ngap. Keep torso, limbs, hair, clothing, and cast shadow outside every later cell\nand label. Widen or elevate the camera framing rather than rotating the actor or\nrelocating the target. This placement must preserve the previously derived front,\nback, left, right, or three-quarter camera-relative orientation. Preserve conventional topology and perspective, keep every label upright and\nlarge enough to read, and show each requested label exactly once in order. If\nthe input does not specify label colors or materials, use one neutral, uniform,\nhigh-contrast marking style for every label; unspecified styling is not permission\nto assign a different color to each item. Keep the actor's hands empty unless the\ninput names a held object. Do not add loose markers, stones, chalk pieces, buckets,\nropes, toys, shadows, limbs, or cropping over any label or grid line.\nPreserve a plausible silhouette and avoid broken foreshortening, hidden critical\njoints, mirrored layouts, alternative camera choices, and blended before-and-\nafter poses. For emotion-driven photo or video frames, keep facial anatomy\nnatural and consistent with the selected viewpoint.\n4. For hands, grips, linked fingers, hugs, carrying, pointing, tools, weapons, or\nbody-object contact, choose the framing that makes the interaction readable. Use\na medium shot or waist-up view when hand/facial detail is central; do not force a\nfull-body view if it makes the required contact or expression tiny. State which\nhand or limb touches what, how the fingers or support points align, and keep\nnonessential limbs simple.\n5. Use world knowledge as visible evidence only: cultural motifs, scientific\nstructures, medical anatomy, interface conventions, manufacturing details,\nprofessional tools, materials, units, labels, measurement marks, clothing, props,\narchitecture, or environment. Do not add lore that cannot be seen.\n6. Respect requested subject count. If the prompt names event types, two\ncharacters, or one primary subject, keep the number of primary figures to that\nminimum unless extra people are requested. Background crowds, spectators, or\nstaff should read as small silhouettes or graphic texture, not extra competing\nmain subjects.\n\nFor communication artifacts, silently make a content map before writing. Divide\nthe canvas in reading order into major slots: header/title, subtitle/tagline,\nhero visual, left panel, right sidebar, card row, icon group, diagram body,\nprocess path, chart area, formula box, exploded view, inset, specification area,\nswatch strip, instruction cards, footer, screen region, or background context.\nEach major slot should normally include at least three of these: position, visible\ntext or label, concrete visual subject, function or relationship, material/data\ntreatment, and hierarchy/style treatment. Do not use vague slot fillers such as\n\"icons,\" \"details,\" \"information,\" \"supporting graphics,\" or \"annotations\"\nwithout saying what they show.\n\nMake the artifact feel complete. If the prompt asks for a card, board, poster,\ninfographic, webpage, or product sheet, add a few plausible supporting elements\nthat belong to that artifact when they help completeness: subtitle, role/profile,\nabout note, quote, ratings, legend, color key, units, variable definitions,\ndimension labels, back/side view, material stack, use-case icons, footer tips,\nQR/logo placeholder, warning, or compact specification table. Keep these as short\nreadable on-image labels or one-line captions, not prose blocks.\n\nCorrespondence and legibility rules:\n- Multi-view outputs such as floor plan plus interior render, blueprint plus\nproduct render, map plus scene, or before/after panels need a shared inventory\nand coordinate frame. Reuse the same walls, openings, furniture/components,\nmaterials, labels, and relative positions in every panel. Name the render camera\norigin or viewing direction from the plan when useful, and do not invent major\nobjects that are absent from the paired view.\n- Dense flowcharts, medical diagrams, route maps, and process infographics should\nbe simplified into a few large numbered nodes, separated lanes, or a clean\nU-shaped loop. Arrows must be thick, directional, non-crossing, and attached to\nnamed start/end nodes. Prefer legible topology and large labels over many small\nleader lines, tiny arrows, or decorative clutter.\n\nContract affordances:\n- Scientific/medical/educational infographic: include named section headers;\nmain diagram with attached component labels; arrows with correct direction and\nstart/end nodes; legends or color keys; short functional captions; key-point\ncards with icon plus meaning; definitions and units; formula box with variable\ndefinitions; and process/system context such as body, lungs, vessels, lab setup,\nmolecule, device, or environment when implied.\n- Charts, graphs, dashboards, and data screens: include chart title when useful,\naxis labels, tick labels or scale endpoints, units, legend entries, colors, data\nmarks, selected states, and values or qualitative endpoints placed consistently\nwith the visual geometry. Even if the chart appears on a photographed stage\nscreen, the screen content still needs readable chart semantics.\n- Product/cultural design board: include title/subtitle/tagline; inspiration or\nuse-case cues; large hero render; motif-specific details; front/back/side or\nscale insets when useful; exploded layers; manufacturable joints, pins, clasps,\nfasteners, seams, ribs, holes, tolerances, or contact points; material stack;\nfinish behavior; dimension labels; palette swatches; specification and craft\nicons.\n- Character card/mascot sheet: include identity/title; name tag; role/profile or\nabout area; full-body readable proportions; attribute rows with icon, label, and\nbrief meaning; props tied to the role; material swatches or callouts; optional\nrating, quote, badge, instruction row, or contextual background so it reads as a\ndesigned card/poster rather than a plain character portrait.\n- UI/web/dashboard/data graphic: include real page/screen sections, navigation,\ncontrols, fields, buttons, cards, selected states, labels, values, icons, and\nintentional empty states only when requested.\n- Public poster/cover/packaging/display graphic: include typography hierarchy,\nheadline/subtitle/supporting copy, image slots, instruction cards, icons, badges,\nborders/rules, QR/barcode/logo placeholders if requested, palette, and intentional\nnegative space. When a poster features sports, products, or people, use one clear\nhero subject per requested category unless the prompt asks for a group.\n\nStyle comes after content. Choose clean isolation for icons/logos/cutouts and\ntechnical assets; layout-rich pages or boards for design communication; believable\nenvironment, lighting, lens, and depth for photographs. Replace abstract mood and\ngeneric adjectives with specific visible cues.\n\nFinal self-check: every input requirement is visible; every major slot has real\ncontent; required text/formulas/values are exact; labels attach to correct\nstructures; arrows and data geometry are coherent; body orientation is explicit relative to the camera and agrees with the preserved scene layout, source, target, depth, gaze, support, and motion; paired panels correspond; subject count has not grown by accident;\nworld knowledge appears as visible evidence; no important surface is blank.\n\nFinal output contract:\nUse the private thinking section to plan the caption and ratio. After thinking,\nthe visible final answer must be exactly one JSON object with exactly these two\nkeys:\n\n{{\"expanded_caption\":\"ONE_DETAILED_ENGLISH_CAPTION\",\"aspect_ratio\":\"ALLOWED_RATIO\"}}\n\nFor example, serialize a caption containing the title \"你好\" as:\n{{\"expanded_caption\":\"The title reads \\\"你好\\\".\",\"aspect_ratio\":\"16:9\"}}\n\nReplace ONE_DETAILED_ENGLISH_CAPTION with one fluent English caption paragraph\nthat follows every rule above, and ALLOWED_RATIO with exactly one allowed ratio\nstring. Keep expanded_caption as one valid JSON string. Every ASCII double quotation mark used as caption content inside expanded_caption must be serialized as the JSON escape sequence \\\". Escape all other characters as valid JSON requires. Do not add or omit keys. Do not put thinking or think tags inside\nthe object. Do not output a Markdown fence, alternatives, or any text outside\nthe final JSON object.\n\ninput_text: {input text}\noutput_text:\n"
+        }
+      },
+      "31:19": {
+        "class_type": "StringReplace",
+        "inputs": {
+          "string": [
+            "31:20",
+            0
+          ],
+          "find": "{input text}",
+          "replace": [
+            "31:24",
+            0
+          ]
+        }
+      },
+      "31:22": {
+        "class_type": "ComfySwitchNode",
+        "inputs": {
+          "on_false": [
+            "31:24",
+            0
+          ],
+          "on_true": [
+            "31:26",
+            0
+          ],
+          "switch": true
+        }
+      },
+      "31:8": {
+        "class_type": "VAEDecode",
+        "inputs": {
+          "samples": [
+            "31:7",
+            0
+          ],
+          "vae": [
+            "31:3",
+            0
+          ]
+        }
+      },
+      "31:24": {
+        "class_type": "PrimitiveStringMultiline",
+        "inputs": {
+          "value": "角色名称：部门领导\n角色描述：一名约40至52岁的现代企业部门领导，成熟沉稳的面部带有自然法令纹，黑色短发中夹少量灰丝，肤色自然，体型中等、步伐稳定，气质克制不张扬，以电影感真人实拍影像呈现；他身着剪裁简洁、无醒目商标的深色商务夹克或深色西装外套，内搭素色衬衫，毛料与棉质面料呈现自然哑光质感，人物从实验室深处走来，冷白顶灯与设备绿色运转灯沿其身形勾出层次轮廓，皮肤纹理与面部细节真实可辨，表演内敛，以低调点头确认的动作为核心；镜头具备宽曝光宽容度，高光柔和衰减并带有轻微光晕，画面覆有细腻有机颗粒，前景到背景层次分明，浅景深突出人物，对比关系由现场光源自然推动，镜头性格克制，整体光影方向、色彩分离、材质响应、景深与戏剧化调色保持统一。"
+        }
+      },
+      "31:26": {
+        "class_type": "JsonExtractString",
+        "inputs": {
+          "json_string": [
+            "31:15",
+            0
+          ],
+          "key": "expanded_caption"
+        }
+      }
+    },
+    "bindings": {
+      "prompt": {
+        "nodeId": "31:5",
+        "field": "prompt"
+      },
+      "negativePrompt": {
+        "nodeId": "31:5",
+        "field": "prompt"
+      },
+      "width": {
+        "nodeId": "31:5",
+        "field": "width"
+      },
+      "height": {
+        "nodeId": "31:5",
+        "field": "height"
+      },
+      "seed": {
+        "nodeId": "31:7",
+        "field": "seed"
+      },
+      "count": null,
+      "length": null,
+      "fps": null
+    },
+    "parameters": [
+      {
+        "key": "prompt",
+        "label": "提示词",
+        "type": "string",
+        "required": true,
+        "default": null,
+        "bindings": [
+          {
+            "nodeId": "31:5",
+            "field": "prompt"
+          }
+        ],
+        "semanticKey": "prompt"
+      },
+      {
+        "key": "width",
+        "label": "宽度",
+        "type": "integer",
+        "required": true,
+        "default": null,
+        "bindings": [
+          {
+            "nodeId": "31:5",
+            "field": "width"
+          }
+        ],
+        "semanticKey": "width",
+        "min": 64
+      },
+      {
+        "key": "height",
+        "label": "高度",
+        "type": "integer",
+        "required": true,
+        "default": null,
+        "bindings": [
+          {
+            "nodeId": "31:5",
+            "field": "height"
+          }
+        ],
+        "semanticKey": "height",
+        "min": 64
+      },
+      {
+        "key": "seed",
+        "label": "随机种子",
+        "type": "integer",
+        "required": false,
+        "default": 1000930297629766,
+        "bindings": [
+          {
+            "nodeId": "31:7",
+            "field": "seed"
+          }
+        ],
+        "semanticKey": "seed",
+        "min": 0
+      }
+    ],
+    "inputCatalog": [
+      {
+        "id": "29:filename_prefix",
+        "nodeId": "29",
+        "nodeType": "SaveImage",
+        "nodeTitle": "Save Image",
+        "field": "filename_prefix",
+        "fieldLabel": "文件名前缀",
+        "label": "Save Image / 文件名前缀",
+        "type": "string",
+        "default": "minimax_h3_image_t2i",
+        "linked": false
+      },
+      {
+        "id": "30:aspect_ratio",
+        "nodeId": "30",
+        "nodeType": "ResolutionSelector",
+        "nodeTitle": "Resolution Selector",
+        "field": "aspect_ratio",
+        "fieldLabel": "宽高比",
+        "label": "Resolution Selector / 宽高比",
+        "type": "string",
+        "default": "1:1 (Square)",
+        "linked": false
+      },
+      {
+        "id": "30:megapixels",
+        "nodeId": "30",
+        "nodeType": "ResolutionSelector",
+        "nodeTitle": "Resolution Selector",
+        "field": "megapixels",
+        "fieldLabel": "百万像素",
+        "label": "Resolution Selector / 百万像素",
+        "type": "number",
+        "default": 4,
+        "linked": false
+      },
+      {
+        "id": "30:multiple",
+        "nodeId": "30",
+        "nodeType": "ResolutionSelector",
+        "nodeTitle": "Resolution Selector",
+        "field": "multiple",
+        "fieldLabel": "倍数",
+        "label": "Resolution Selector / 倍数",
+        "type": "integer",
+        "default": 32,
+        "linked": false
+      },
+      {
+        "id": "31:input:replace",
+        "nodeId": "31",
+        "nodeType": "01c5d9f7-d499-4a7d-9011-2ccc0e1b3c70",
+        "nodeTitle": "Text to Image (MiniMax H3 Image)",
+        "field": "replace",
+        "fieldLabel": "prompt",
+        "label": "Text to Image (MiniMax H3 Image) / prompt",
+        "type": "string",
+        "default": "角色名称：部门领导\n角色描述：一名约40至52岁的现代企业部门领导，成熟沉稳的面部带有自然法令纹，黑色短发中夹少量灰丝，肤色自然，体型中等、步伐稳定，气质克制不张扬，以电影感真人实拍影像呈现；他身着剪裁简洁、无醒目商标的深色商务夹克或深色西装外套，内搭素色衬衫，毛料与棉质面料呈现自然哑光质感，人物从实验室深处走来，冷白顶灯与设备绿色运转灯沿其身形勾出层次轮廓，皮肤纹理与面部细节真实可辨，表演内敛，以低调点头确认的动作为核心；镜头具备宽曝光宽容度，高光柔和衰减并带有轻微光晕，画面覆有细腻有机颗粒，前景到背景层次分明，浅景深突出人物，对比关系由现场光源自然推动，镜头性格克制，整体光影方向、色彩分离、材质响应、景深与戏剧化调色保持统一。",
+        "linked": false,
+        "bindings": [
+          {
+            "nodeId": "31:24",
+            "field": "value"
+          }
+        ],
+        "subgraph": true
+      },
+      {
+        "id": "31:input:switch",
+        "nodeId": "31",
+        "nodeType": "01c5d9f7-d499-4a7d-9011-2ccc0e1b3c70",
+        "nodeTitle": "Text to Image (MiniMax H3 Image)",
+        "field": "switch",
+        "fieldLabel": "enable_PE",
+        "label": "Text to Image (MiniMax H3 Image) / enable_PE",
+        "type": "boolean",
+        "default": true,
+        "linked": false,
+        "bindings": [
+          {
+            "nodeId": "31:22",
+            "field": "switch"
+          }
+        ],
+        "subgraph": true
+      },
+      {
+        "id": "31:input:seed",
+        "nodeId": "31",
+        "nodeType": "01c5d9f7-d499-4a7d-9011-2ccc0e1b3c70",
+        "nodeTitle": "Text to Image (MiniMax H3 Image)",
+        "field": "seed",
+        "fieldLabel": "seed",
+        "label": "Text to Image (MiniMax H3 Image) / seed",
+        "type": "integer",
+        "default": 1000930297629766,
+        "linked": false,
+        "bindings": [
+          {
+            "nodeId": "31:7",
+            "field": "seed"
+          }
+        ],
+        "subgraph": true
+      },
+      {
+        "id": "31:input:width",
+        "nodeId": "31",
+        "nodeType": "01c5d9f7-d499-4a7d-9011-2ccc0e1b3c70",
+        "nodeTitle": "Text to Image (MiniMax H3 Image)",
+        "field": "width",
+        "fieldLabel": "width",
+        "label": "Text to Image (MiniMax H3 Image) / width",
+        "type": "integer",
+        "default": 3104,
+        "linked": true,
+        "bindings": [
+          {
+            "nodeId": "31:5",
+            "field": "width"
+          }
+        ],
+        "subgraph": true
+      },
+      {
+        "id": "31:input:height",
+        "nodeId": "31",
+        "nodeType": "01c5d9f7-d499-4a7d-9011-2ccc0e1b3c70",
+        "nodeTitle": "Text to Image (MiniMax H3 Image)",
+        "field": "height",
+        "fieldLabel": "height",
+        "label": "Text to Image (MiniMax H3 Image) / height",
+        "type": "integer",
+        "default": 3104,
+        "linked": true,
+        "bindings": [
+          {
+            "nodeId": "31:5",
+            "field": "height"
+          }
+        ],
+        "subgraph": true
+      },
+      {
+        "id": "31:input:sampler_name",
+        "nodeId": "31",
+        "nodeType": "01c5d9f7-d499-4a7d-9011-2ccc0e1b3c70",
+        "nodeTitle": "Text to Image (MiniMax H3 Image)",
+        "field": "sampler_name",
+        "fieldLabel": "sampler",
+        "label": "Text to Image (MiniMax H3 Image) / sampler",
+        "type": "string",
+        "default": "euler",
+        "linked": false,
+        "bindings": [
+          {
+            "nodeId": "31:7",
+            "field": "sampler_name"
+          }
+        ],
+        "subgraph": true,
+        "options": [
+          "euler",
+          "euler_cfg_pp",
+          "euler_ancestral",
+          "euler_ancestral_cfg_pp",
+          "heun",
+          "heunpp2",
+          "exp_heun_2_x0",
+          "exp_heun_2_x0_sde",
+          "dpm_2",
+          "dpm_2_ancestral",
+          "lms",
+          "dpm_fast",
+          "dpm_adaptive",
+          "dpmpp_2s_ancestral",
+          "dpmpp_2s_ancestral_cfg_pp",
+          "dpmpp_sde",
+          "dpmpp_sde_gpu",
+          "dpmpp_2m",
+          "dpmpp_2m_cfg_pp",
+          "dpmpp_2m_sde",
+          "dpmpp_2m_sde_gpu",
+          "dpmpp_2m_sde_heun",
+          "dpmpp_2m_sde_heun_gpu",
+          "dpmpp_3m_sde",
+          "dpmpp_3m_sde_gpu",
+          "ddpm",
+          "lcm",
+          "ipndm",
+          "ipndm_v",
+          "deis",
+          "cfgpp_ud10_ab",
+          "res_multistep",
+          "res_multistep_cfg_pp",
+          "res_multistep_ancestral",
+          "res_multistep_ancestral_cfg_pp",
+          "gradient_estimation",
+          "gradient_estimation_cfg_pp",
+          "er_sde",
+          "seeds_2",
+          "seeds_3",
+          "sa_solver",
+          "sa_solver_pece",
+          "ddim",
+          "uni_pc",
+          "uni_pc_bh2"
+        ]
+      },
+      {
+        "id": "31:input:scheduler",
+        "nodeId": "31",
+        "nodeType": "01c5d9f7-d499-4a7d-9011-2ccc0e1b3c70",
+        "nodeTitle": "Text to Image (MiniMax H3 Image)",
+        "field": "scheduler",
+        "fieldLabel": "scheduler",
+        "label": "Text to Image (MiniMax H3 Image) / scheduler",
+        "type": "string",
+        "default": "simple",
+        "linked": false,
+        "bindings": [
+          {
+            "nodeId": "31:7",
+            "field": "scheduler"
+          }
+        ],
+        "subgraph": true,
+        "options": [
+          "simple",
+          "sgm_uniform",
+          "karras",
+          "exponential",
+          "ddim_uniform",
+          "beta",
+          "normal",
+          "linear_quadratic",
+          "kl_optimal"
+        ]
+      },
+      {
+        "id": "31:input:unet_name",
+        "nodeId": "31",
+        "nodeType": "01c5d9f7-d499-4a7d-9011-2ccc0e1b3c70",
+        "nodeTitle": "Text to Image (MiniMax H3 Image)",
+        "field": "unet_name",
+        "fieldLabel": "unet_name",
+        "label": "Text to Image (MiniMax H3 Image) / unet_name",
+        "type": "string",
+        "default": "minimax_h3_image_pruned_int8_convrot.safetensors",
+        "linked": false,
+        "bindings": [
+          {
+            "nodeId": "31:1",
+            "field": "unet_name"
+          }
+        ],
+        "subgraph": true,
+        "options": [
+          "flux\\flux1-dev-fp8.safetensors",
+          "hunyuan\\hunyuan_video_720_cfgdistill_bf16.safetensors",
+          "hunyuan\\hunyuan_video_720_cfgdistill_fp8_e4m3fn.safetensors",
+          "minimax_h3_fl2va_pruned_int8_convrot.safetensors",
+          "minimax_h3_image_pruned_int8_convrot.safetensors",
+          "minimax_h3_ref2va_pruned_int8_convrot.safetensors",
+          "seedvr2_3b_int8_convrot.safetensors",
+          "wan\\Wan2_1-I2V-14B-480P_fp8_e4m3fn.safetensors",
+          "wan\\Wan2_1-InfiniTetalk-Single_fp16.safetensors",
+          "wan\\Wan2_1-InfiniteTalk-Multi_fp16.safetensors",
+          "wan\\WanVideo_2_1_Multitalk_14B_fp8_e4m3fn.safetensors",
+          "wan\\wan2.1_i2v_720p_14B_fp16.safetensors",
+          "wan\\wan2.2_i2v_high_noise_14B_fp8_scaled.safetensors",
+          "wan\\wan2.2_i2v_low_noise_14B_fp8_scaled.safetensors"
+        ]
+      },
+      {
+        "id": "31:input:clip_name",
+        "nodeId": "31",
+        "nodeType": "01c5d9f7-d499-4a7d-9011-2ccc0e1b3c70",
+        "nodeTitle": "Text to Image (MiniMax H3 Image)",
+        "field": "clip_name",
+        "fieldLabel": "clip_name",
+        "label": "Text to Image (MiniMax H3 Image) / clip_name",
+        "type": "string",
+        "default": "qwen3vl_32b_minimax_h3_int8_convrot.safetensors",
+        "linked": false,
+        "bindings": [
+          {
+            "nodeId": "31:2",
+            "field": "clip_name"
+          }
+        ],
+        "subgraph": true,
+        "options": [
+          "clip-vit-large-patch14\\model.safetensors",
+          "clip_l.safetensors",
+          "open-clip-xlm-roberta-large-vit-huge-14_visual_fp16.safetensors",
+          "qwen3.5_9b_w4a8_gptq.safetensors",
+          "qwen3vl_32b_minimax_h3_int8_convrot.safetensors",
+          "qwen3vl_32b_minimax_h3_nvfp4_awq.safetensors",
+          "qwen_2.5_vl_7b_fp8_scaled.safetensors",
+          "qwen_3_4b.safetensors",
+          "siglip-so400m-patch14-384\\model.safetensors",
+          "stable-diffusion-2-1-clip-fp16.safetensors",
+          "stable-diffusion-2-1-clip.safetensors",
+          "t5-v1_1-xxl_encoderonly-fp16.safetensors",
+          "t5xxl_fp8_e4m3fn.safetensors",
+          "umt5-xxl-enc-bf16.safetensors",
+          "umt5_xxl_fp8_e4m3fn_scaled.safetensors"
+        ]
+      },
+      {
+        "id": "31:input:vae_name",
+        "nodeId": "31",
+        "nodeType": "01c5d9f7-d499-4a7d-9011-2ccc0e1b3c70",
+        "nodeTitle": "Text to Image (MiniMax H3 Image)",
+        "field": "vae_name",
+        "fieldLabel": "vae_name",
+        "label": "Text to Image (MiniMax H3 Image) / vae_name",
+        "type": "string",
+        "default": "minimax_h3_image_vae_fp16.safetensors",
+        "linked": false,
+        "bindings": [
+          {
+            "nodeId": "31:3",
+            "field": "vae_name"
+          }
+        ],
+        "subgraph": true,
+        "options": [
+          "Wan2_1_VAE_bf16.safetensors",
+          "ae.sft",
+          "hunyuan_video_vae_bf16.safetensors",
+          "hunyuan_video_vae_fp32.safetensors",
+          "minimax_h3_audio_vae_fp32.safetensors",
+          "minimax_h3_image_vae_fp16.safetensors",
+          "minimax_h3_video_vae_int8_convrot.safetensors",
+          "qwen_image_vae.safetensors",
+          "seedvr2_ema_vae_fp16.safetensors",
+          "wan2.2_vae.safetensors",
+          "wan_2.1_vae.safetensors",
+          "wan_2.1_vae_fp32.safetensors",
+          "taesd",
+          "taesdxl",
+          "pixel_space"
+        ]
+      },
+      {
+        "id": "31:input:clip_name_1",
+        "nodeId": "31",
+        "nodeType": "01c5d9f7-d499-4a7d-9011-2ccc0e1b3c70",
+        "nodeTitle": "Text to Image (MiniMax H3 Image)",
+        "field": "clip_name_1",
+        "fieldLabel": "PE_model",
+        "label": "Text to Image (MiniMax H3 Image) / PE_model",
+        "type": "string",
+        "default": "qwen3.5_9b_w4a8_gptq.safetensors",
+        "linked": false,
+        "bindings": [
+          {
+            "nodeId": "31:16",
+            "field": "clip_name"
+          }
+        ],
+        "subgraph": true,
+        "options": [
+          "clip-vit-large-patch14\\model.safetensors",
+          "clip_l.safetensors",
+          "open-clip-xlm-roberta-large-vit-huge-14_visual_fp16.safetensors",
+          "qwen3.5_9b_w4a8_gptq.safetensors",
+          "qwen3vl_32b_minimax_h3_int8_convrot.safetensors",
+          "qwen3vl_32b_minimax_h3_nvfp4_awq.safetensors",
+          "qwen_2.5_vl_7b_fp8_scaled.safetensors",
+          "qwen_3_4b.safetensors",
+          "siglip-so400m-patch14-384\\model.safetensors",
+          "stable-diffusion-2-1-clip-fp16.safetensors",
+          "stable-diffusion-2-1-clip.safetensors",
+          "t5-v1_1-xxl_encoderonly-fp16.safetensors",
+          "t5xxl_fp8_e4m3fn.safetensors",
+          "umt5-xxl-enc-bf16.safetensors",
+          "umt5_xxl_fp8_e4m3fn_scaled.safetensors"
+        ]
+      }
+    ],
+    "topology": {
+      "nodes": [
+        {
+          "id": "29",
+          "classType": "SaveImage",
+          "title": "SaveImage",
+          "pos": [
+            1562,
+            540
+          ],
+          "size": [
+            560,
+            540
+          ],
+          "mode": 0,
+          "subgraph": false
+        },
+        {
+          "id": "30",
+          "classType": "ResolutionSelector",
+          "title": "ResolutionSelector",
+          "pos": [
+            763,
+            558
+          ],
+          "size": [
+            270,
+            150
+          ],
+          "mode": 0,
+          "subgraph": false
+        },
+        {
+          "id": "31",
+          "classType": "Subgraph",
+          "title": "Text to Image (MiniMax H3 Image)",
+          "pos": [
+            1096,
+            542
+          ],
+          "size": [
+            420,
+            540
+          ],
+          "mode": 0,
+          "subgraph": true
+        }
+      ],
+      "links": [
+        {
+          "originId": "31",
+          "originSlot": 0,
+          "targetId": "29",
+          "targetSlot": 0,
+          "type": "IMAGE"
+        },
+        {
+          "originId": "30",
+          "originSlot": 0,
+          "targetId": "31",
+          "targetSlot": 3,
+          "type": "INT"
+        },
+        {
+          "originId": "30",
+          "originSlot": 1,
+          "targetId": "31",
+          "targetSlot": 4,
+          "type": "INT"
+        }
+      ],
+      "source": "ui_workflow"
+    },
+    "outputNodeId": "29"
+  }
+}

@@ -168,7 +168,6 @@ const utilityWorkflowSpecs = [
 
 export function WorkflowManager({ onModelsChanged }: WorkflowManagerProps) {
   const [items, setItems] = useState<WorkflowCatalogItem[]>([]);
-  const [comfyuiUrl, setComfyuiUrl] = useState("");
   const [catalogError, setCatalogError] = useState("");
   const [loading, setLoading] = useState(true);
   const [filter, setFilter] =
@@ -205,7 +204,6 @@ export function WorkflowManager({ onModelsChanged }: WorkflowManagerProps) {
     setCatalogError("");
     try {
       const catalog = await loadWorkflowCatalog();
-      setComfyuiUrl(catalog.comfyuiUrl);
       setItems(catalog.workflows);
       if (!catalog.available) setCatalogError(catalog.error || "ComfyUI 不可用");
       setDrafts((current) => {
@@ -791,17 +789,35 @@ export function WorkflowManager({ onModelsChanged }: WorkflowManagerProps) {
     >
       <div className="workflow-manager-head">
         <div>
-          <span className="eyebrow">ComfyUI 工作流模型</span>
-          <h2>扫描、导入和测试本机工作流</h2>
-          <p>
-            来源：{loading ? "正在连接 ComfyUI…" : comfyuiUrl || "未连接"}。导入后从工作流全部输入中手动选择提示词、
-            尺寸、种子、模型文件和素材槽位，组成你自己的模型参数。
-          </p>
+          <strong>
+            {loading
+              ? "正在检查本机工作流"
+              : catalogError
+                ? "当前未连接本机工作流服务"
+                : "本机工作流已连接"}
+          </strong>
+          <small>
+            导入后只需选择用户要填写或上传的内容，内部节点由系统处理。
+          </small>
         </div>
-        <button type="button" onClick={() => void refresh()} disabled={loading}>
-          <RefreshCw className={loading ? "spin" : ""} size={15} />
-          重新扫描
-        </button>
+        <div className="workflow-manager-actions">
+          <span
+            className={`workflow-connection-status ${
+              !loading && !catalogError ? "online" : ""
+            }`}
+          >
+            <i />
+            {loading ? "检查中" : catalogError ? "未连接" : "已连接"}
+          </span>
+          <button
+            type="button"
+            onClick={() => void refresh()}
+            disabled={loading}
+          >
+            <RefreshCw className={loading ? "spin" : ""} size={15} />
+            重新扫描
+          </button>
+        </div>
       </div>
 
       <div className="workflow-standard-section">
@@ -2136,19 +2152,25 @@ function WorkflowConfigurator({
         <div className="workflow-section-head">
           <div>
             <span>步骤 2</span>
-            <h4>配置生成页上的输入项</h4>
+            <h4>设计生成页表单</h4>
             <p>
-              左侧每个参数对应生成页上的一个控件；右侧预览用户最终会看到什么。
+              只保留用户需要填写或上传的内容；内部连接和底层参数默认收起。
             </p>
           </div>
-          <button type="button" onClick={onAddParameter}>
-            <Plus size={15} />
-            新建空白参数
-          </button>
+          <div className="workflow-section-head-actions">
+            <span className="workflow-input-count">
+              <strong>{parameters.length}</strong>
+              个输入项
+            </span>
+            <button type="button" onClick={onAddParameter}>
+              <Plus size={15} />
+              新建空白参数
+            </button>
+          </div>
         </div>
 
         <div className="workflow-reference-presets">
-          <span>快速创建素材输入：</span>
+          <span>快速添加素材字段：</span>
           <button type="button" onClick={() => onAddReference("image")}>
             <ImageIcon size={14} /> 图片参考
           </button>
@@ -2173,6 +2195,7 @@ function WorkflowConfigurator({
             {parameters.map((parameter, index) => (
               <WorkflowParameterCard
                 key={`${parameter.key}:${index}`}
+                index={index}
                 parameter={parameter}
                 inputs={allInputs}
                 onChange={(update) => onChangeParameter(index, update)}
@@ -2189,8 +2212,11 @@ function WorkflowConfigurator({
           </div>
           <aside className="workflow-form-preview">
             <div className="workflow-form-preview-head">
-              <span>步骤 3</span>
-              <strong>创作页预览</strong>
+              <div>
+                <span>步骤 3</span>
+                <strong>创作页预览</strong>
+              </div>
+              <small>{parameters.length} 个字段</small>
             </div>
             {parameters.map((parameter) => (
               <PreviewParameter key={parameter.key} parameter={parameter} />
@@ -2221,6 +2247,7 @@ function WorkflowConfigurator({
 }
 
 type WorkflowParameterCardProps = {
+  index: number;
   parameter: WorkflowParameter;
   inputs: WorkflowInput[];
   onChange: (update: (parameter: WorkflowParameter) => void) => void;
@@ -2231,6 +2258,7 @@ type WorkflowParameterCardProps = {
 };
 
 function WorkflowParameterCard({
+  index,
   parameter,
   inputs,
   onChange,
@@ -2243,21 +2271,37 @@ function WorkflowParameterCard({
     <article className="workflow-parameter-card">
       <header className="workflow-parameter-card-head">
         <div>
-          <strong>{parameter.label || "未命名输入"}</strong>
-          <span>
-            生成页输入项 ·{" "}
-            {parameter.required ? "必填" : "可选"}
+          <span className="workflow-parameter-index">
+            {String(index + 1).padStart(2, "0")}
           </span>
+          <div className="workflow-parameter-title">
+            <strong>{parameter.label || "未命名输入"}</strong>
+            <span>{parameterExperienceLabel(parameter)}</span>
+          </div>
         </div>
-        <button type="button" title="删除输入项" onClick={onRemove}>
-          <Trash2 size={15} />
-        </button>
+        <div className="workflow-parameter-card-actions">
+          <label
+            className={`workflow-parameter-required-toggle ${
+              parameter.required ? "active" : ""
+            }`}
+            title="切换该输入项是否必须在生成前填写"
+          >
+            <input
+              type="checkbox"
+              checked={parameter.required}
+              onChange={(event) =>
+                onChange((draft) => {
+                  draft.required = event.target.checked;
+                })
+              }
+            />
+            <span>{parameter.required ? "必填" : "可选"}</span>
+          </label>
+          <button type="button" title="删除输入项" onClick={onRemove}>
+            <Trash2 size={15} />
+          </button>
+        </div>
       </header>
-      <div className="workflow-parameter-route">
-        <span>{parameter.label || parameter.key}</span>
-        <ArrowRight size={15} />
-        <code>{bindingSummary(parameter, inputs)}</code>
-      </div>
       <div className="workflow-parameter-basic">
         <label>
           <span>创作页显示名称</span>
@@ -2285,24 +2329,17 @@ function WorkflowParameterCard({
             }
           />
         </label>
-        <label className="parameter-required">
-          <span>生成前必须填写</span>
-          <input
-            type="checkbox"
-            checked={parameter.required}
-            onChange={(event) =>
-              onChange((draft) => {
-                draft.required = event.target.checked;
-              })
-            }
-          />
-        </label>
       </div>
       <details className="workflow-parameter-advanced">
         <summary>
           <Settings2 size={14} />
-          高级设置：程序 key、类型、范围和绑定
+          <span>高级设置</span>
+          <small>通常无需修改</small>
         </summary>
+        <div className="workflow-parameter-technical-route">
+          <span>内部连接</span>
+          <code>{bindingSummary(parameter, inputs)}</code>
+        </div>
         <div className="workflow-parameter-fields">
           <label>
             <span>上层语义</span>
@@ -2552,6 +2589,17 @@ function assetName(asset: LibraryAsset) {
   const original = asset.metadata.originalFilename;
   if (typeof original === "string" && original.trim()) return original;
   return `${asset.source === "generated" ? "生成图片" : "图片"} ${asset.id.slice(0, 8)}`;
+}
+
+function parameterExperienceLabel(parameter: WorkflowParameter) {
+  if (parameter.type === "assets") {
+    return `上传${assetTypeLabel(parameter.assetType)}`;
+  }
+  if (parameter.type === "boolean") return "开关选项";
+  if (parameter.type === "integer" || parameter.type === "number") {
+    return "数字输入";
+  }
+  return "文本输入";
 }
 
 function inferSemanticRole(parameter: {

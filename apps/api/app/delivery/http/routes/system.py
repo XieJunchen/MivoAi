@@ -17,6 +17,16 @@ def create_status_router(codex_client: CodexClient) -> APIRouter:
             "status": "ok" if status["running"] else "degraded",
             "app_server": status,
             "error": getattr(request.app.state, "startup_error", None),
+            "workflowTemplates": getattr(
+                request.app.state,
+                "installed_workflow_templates",
+                {"installed": 0, "skipped": 0, "templates": 0},
+            ),
+            "workflowTemplateError": getattr(
+                request.app.state,
+                "workflow_template_error",
+                None,
+            ),
             "recoveredConversationTurns": getattr(
                 request.app.state,
                 "recovered_conversation_turns",

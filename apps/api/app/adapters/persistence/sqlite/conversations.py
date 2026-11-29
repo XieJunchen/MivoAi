@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import uuid
 
 from app.adapters.persistence.database import Database
@@ -47,6 +48,7 @@ class ConversationRepository:
             status=row["status"],
             reasoning=row["reasoning_text"] or "",
             reasoning_tokens=row["reasoning_tokens"] or 0,
+            tool_calls=tuple(_decode_tool_calls(row["tool_calls_json"])),
         )
 
     def list_conversations(self) -> list[Conversation]:
@@ -223,6 +225,7 @@ class ConversationRepository:
                     messages.role,
                     messages.content,
                     messages.status,
+                    messages.tool_calls_json,
                     turns.reasoning_text,
                     turns.reasoning_tokens
                 FROM messages
@@ -300,6 +303,21 @@ class ConversationRepository:
                 WHERE id = ?
                 """,
                 (content, message_id),
+            )
+
+    def replace_tool_calls(
+        self,
+        message_id: str,
+        tool_calls: list[dict[str, object]],
+    ) -> None:
+        with self._database.transaction() as connection:
+            connection.execute(
+                """
+                UPDATE messages
+                SET tool_calls_json = ?, updated_at = CURRENT_TIMESTAMP
+                WHERE id = ?
+                """,
+                (json.dumps(tool_calls, ensure_ascii=False), message_id),
             )
 
     def append_reasoning(self, turn_id: str, delta: str) -> None:
@@ -451,3 +469,13 @@ class ConversationRepository:
                 """,
                 (client_message_id,),
             )
+
+
+def _decode_tool_calls(raw: object) -> list[dict[str, object]]:
+    try:
+        payload = json.loads(str(raw or "[]"))
+    except (TypeError, ValueError, json.JSONDecodeError):
+        return []
+    if not isinstance(payload, list):
+        return []
+    return [item for item in payload if isinstance(item, dict)]

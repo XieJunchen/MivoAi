@@ -7,7 +7,6 @@ import { useHealthStatus } from "../../_features/health/useHealthStatus";
 import { useModelSettings } from "../../_features/models/useModelSettings";
 import { ChatView } from "../chat/ChatView";
 import { HomeView } from "../home/HomeView";
-import { AgentContextRail } from "./AgentContextRail";
 import { HistoryDrawer } from "./HistoryDrawer";
 import { ModelSettingsDrawer } from "./ModelSettingsDrawer";
 
@@ -24,11 +23,6 @@ export function WorkspaceShell() {
   const canSend = modelSettings.canUseSelectedModel(connected);
   const selectedModelName =
     modelSettings.selectedModel?.name ?? "本地 Codex Agent";
-  const activeConversation = conversations.find(
-    (conversation) => conversation.id === chat.conversationId,
-  );
-  const conversationTitle =
-    activeConversation?.title ?? "新的创意对话";
   const drawerOpen = historyOpen || modelSettings.settingsOpen;
 
   function startNewConversation() {
@@ -119,7 +113,6 @@ export function WorkspaceShell() {
               notice={chat.notice}
               input={chat.input}
               selectedModelName={selectedModelName}
-              conversationTitle={conversationTitle}
               isSending={chat.isSending}
               canSend={canSend}
               onChangeInput={chat.setInput}
@@ -128,20 +121,11 @@ export function WorkspaceShell() {
                   ? void chat.selectConversation(chat.conversationId, true)
                   : undefined
               }
-              onNewConversation={startNewConversation}
               onOpenHistory={() => setHistoryOpen(true)}
               onOpenSettings={() => modelSettings.setSettingsOpen(true)}
               onSend={() => void chat.sendMessage(chat.input)}
               onStop={() => void chat.stopReply()}
               onToggleReasoning={chat.toggleReasoning}
-            />
-            <AgentContextRail
-              conversationId={chat.conversationId}
-              conversationStatus={activeConversation?.status}
-              workspace={activeConversation?.workspace}
-              selectedModelName={selectedModelName}
-              connected={connected}
-              isSending={chat.isSending}
             />
           </div>
         )}

@@ -64,3 +64,21 @@ class ComfyWorkflowRecord:
     model_id: str
     test_asset_id: str | None
     test_message: str | None
+
+
+@dataclass(frozen=True, slots=True)
+class WorkflowTemplate:
+    """A versioned, portable workflow form shipped with the application."""
+
+    slug: str
+    version: int
+    source_filename: str
+    name: str
+    capability: str
+    default_for: str | None
+    api_graph: dict[str, Any]
+    bindings: dict[str, dict[str, str] | None]
+    parameter_schema: tuple[dict[str, Any], ...]
+    input_catalog: tuple[dict[str, Any], ...]
+    topology: dict[str, Any]
+    output_node_id: str

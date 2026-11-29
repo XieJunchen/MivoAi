@@ -563,6 +563,7 @@ tail -f runtime/logs/codex-protocol.log
 - [`docs/backend-architecture.md`](docs/backend-architecture.md) — 后端架构与模块边界
 - [`docs/sqlite-schema.md`](docs/sqlite-schema.md) — SQLite 数据结构
 - [`docs/multi-model-gateway-design.md`](docs/multi-model-gateway-design.md) — 多模型网关设计
+- [`docs/builtin-workflow-templates.md`](docs/builtin-workflow-templates.md) — 内置工作流模板、启动安装与测试规则
 - [`docs/codex-app-server.md`](docs/codex-app-server.md) — Codex App Server 协议集成
 - [`apps/api/README.md`](apps/api/README.md) — API 启动与接口文档
 - [`apps/web/README.md`](apps/web/README.md) — Web 工作台开发说明

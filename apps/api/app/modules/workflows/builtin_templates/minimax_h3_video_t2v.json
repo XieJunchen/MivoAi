@@ -1,0 +1,1631 @@
+{
+  "slug": "minimax_h3_video_t2v",
+  "version": 1,
+  "sourceFilename": "mivo_std_minimax_h3_video_t2v.json",
+  "name": "MiniMax H3 文生视频",
+  "capability": "video_generation",
+  "defaultFor": "video",
+  "sourceFingerprint": "461c4d082982dc7e069bdf606ebc1998f704be8b3aabf428ae10b613b3282f1a",
+  "workflow": {
+    "apiGraph": {
+      "278": {
+        "class_type": "SaveVideo",
+        "inputs": {
+          "video": [
+            "274:91",
+            0
+          ],
+          "filename_prefix": "video/ComfyUI",
+          "format.codec": "auto",
+          "format": "auto",
+          "codec": "auto"
+        }
+      },
+      "279": {
+        "class_type": "easy pixels",
+        "inputs": {
+          "resolution": "2560 x 1440",
+          "width": 512,
+          "height": 512,
+          "scale": 2,
+          "flip_w/h": false
+        }
+      },
+      "274:11": {
+        "class_type": "VAELoader",
+        "inputs": {
+          "vae_name": "minimax_h3_video_vae_int8_convrot.safetensors"
+        }
+      },
+      "274:24": {
+        "class_type": "VAELoader",
+        "inputs": {
+          "vae_name": "minimax_h3_audio_vae_fp32.safetensors"
+        }
+      },
+      "274:23": {
+        "class_type": "VAEDecodeAudio",
+        "inputs": {
+          "samples": [
+            "274:14",
+            0
+          ],
+          "vae": [
+            "274:24",
+            0
+          ]
+        }
+      },
+      "274:10": {
+        "class_type": "VAEDecode",
+        "inputs": {
+          "samples": [
+            "274:14",
+            0
+          ],
+          "vae": [
+            "274:11",
+            0
+          ]
+        }
+      },
+      "274:17": {
+        "class_type": "KSamplerSelect",
+        "inputs": {
+          "sampler_name": "res_multistep"
+        }
+      },
+      "274:9": {
+        "class_type": "BasicScheduler",
+        "inputs": {
+          "model": [
+            "274:122",
+            0
+          ],
+          "scheduler": "simple",
+          "steps": [
+            "274:123",
+            0
+          ],
+          "denoise": 1
+        }
+      },
+      "274:14": {
+        "class_type": "SamplerCustomAdvanced",
+        "inputs": {
+          "noise": [
+            "274:15",
+            0
+          ],
+          "guider": [
+            "274:16",
+            0
+          ],
+          "sampler": [
+            "274:17",
+            0
+          ],
+          "sigmas": [
+            "274:9",
+            0
+          ],
+          "latent_image": [
+            "274:104",
+            1
+          ]
+        }
+      },
+      "274:16": {
+        "class_type": "BasicGuider",
+        "inputs": {
+          "model": [
+            "274:122",
+            0
+          ],
+          "conditioning": [
+            "274:104",
+            0
+          ]
+        }
+      },
+      "274:6": {
+        "class_type": "UNETLoader",
+        "inputs": {
+          "unet_name": "minimax_h3_fl2va_pruned_int8_convrot.safetensors",
+          "weight_dtype": "default"
+        }
+      },
+      "274:13": {
+        "class_type": "CLIPLoader",
+        "inputs": {
+          "clip_name": "qwen3vl_32b_minimax_h3_nvfp4_awq.safetensors",
+          "type": "minimax",
+          "device": "default"
+        }
+      },
+      "274:15": {
+        "class_type": "RandomNoise",
+        "inputs": {
+          "noise_seed": 757358688076805
+        }
+      },
+      "274:91": {
+        "class_type": "CreateVideo",
+        "inputs": {
+          "images": [
+            "274:10",
+            0
+          ],
+          "audio": [
+            "274:23",
+            0
+          ],
+          "fps": 24,
+          "bit_depth": 8,
+          "color_space": "sRGB",
+          "chroma_subsampling": "auto",
+          "codec": "none"
+        }
+      },
+      "274:104": {
+        "class_type": "MiniMaxH3ImageToVideo",
+        "inputs": {
+          "clip": [
+            "274:13",
+            0
+          ],
+          "vae": [
+            "274:11",
+            0
+          ],
+          "prompt": "生成一段连贯的电影感视频，明确描述主体、动作、场景、镜头运动、光线、风格和声音。人物外观与服装在镜头中保持一致。",
+          "width": [
+            "279",
+            2
+          ],
+          "height": [
+            "279",
+            3
+          ],
+          "length": [
+            "274:107",
+            1
+          ]
+        }
+      },
+      "274:107": {
+        "class_type": "ComfyMathExpression",
+        "inputs": {
+          "values.a": [
+            "274:111",
+            0
+          ],
+          "expression": "max(5, round(a * 24)) + (5 - (max(5, round(a * 24)) % 17)) % 17"
+        }
+      },
+      "274:111": {
+        "class_type": "PrimitiveFloat",
+        "inputs": {
+          "value": 5
+        }
+      },
+      "274:121": {
+        "class_type": "LoraLoaderModelOnly",
+        "inputs": {
+          "model": [
+            "274:6",
+            0
+          ],
+          "lora_name": "minimax_h3_turbo_v4_step600_ema.safetensors",
+          "strength_model": 1
+        }
+      },
+      "274:122": {
+        "class_type": "ComfySwitchNode",
+        "inputs": {
+          "on_false": [
+            "274:6",
+            0
+          ],
+          "on_true": [
+            "274:121",
+            0
+          ],
+          "switch": [
+            "274:126",
+            0
+          ]
+        }
+      },
+      "274:123": {
+        "class_type": "ComfySwitchNode",
+        "inputs": {
+          "on_false": [
+            "274:124",
+            0
+          ],
+          "on_true": [
+            "274:125",
+            0
+          ],
+          "switch": [
+            "274:126",
+            0
+          ]
+        }
+      },
+      "274:124": {
+        "class_type": "PrimitiveInt",
+        "inputs": {
+          "value": 20
+        }
+      },
+      "274:125": {
+        "class_type": "PrimitiveInt",
+        "inputs": {
+          "value": 4
+        }
+      },
+      "274:126": {
+        "class_type": "PrimitiveBoolean",
+        "inputs": {
+          "value": false
+        }
+      }
+    },
+    "bindings": {
+      "prompt": {
+        "nodeId": "274:104",
+        "field": "prompt"
+      },
+      "negativePrompt": {
+        "nodeId": "274:104",
+        "field": "prompt"
+      },
+      "width": {
+        "nodeId": "279",
+        "field": "width"
+      },
+      "height": {
+        "nodeId": "279",
+        "field": "height"
+      },
+      "seed": {
+        "nodeId": "274:15",
+        "field": "noise_seed"
+      },
+      "count": null,
+      "length": null,
+      "fps": {
+        "nodeId": "274:91",
+        "field": "fps"
+      }
+    },
+    "parameters": [
+      {
+        "key": "prompt",
+        "label": "提示词",
+        "type": "string",
+        "required": true,
+        "default": "生成一段连贯的电影感视频，明确描述主体、动作、场景、镜头运动、光线、风格和声音。人物外观与服装在镜头中保持一致。",
+        "bindings": [
+          {
+            "nodeId": "274:104",
+            "field": "prompt"
+          }
+        ],
+        "semanticKey": "prompt"
+      },
+      {
+        "key": "width",
+        "label": "宽度",
+        "type": "integer",
+        "required": true,
+        "default": 512,
+        "bindings": [
+          {
+            "nodeId": "279",
+            "field": "width"
+          }
+        ],
+        "semanticKey": "width",
+        "min": 64
+      },
+      {
+        "key": "height",
+        "label": "高度",
+        "type": "integer",
+        "required": true,
+        "default": 512,
+        "bindings": [
+          {
+            "nodeId": "279",
+            "field": "height"
+          }
+        ],
+        "semanticKey": "height",
+        "min": 64
+      },
+      {
+        "key": "seed",
+        "label": "随机种子",
+        "type": "integer",
+        "required": false,
+        "default": 757358688076805,
+        "bindings": [
+          {
+            "nodeId": "274:15",
+            "field": "noise_seed"
+          }
+        ],
+        "semanticKey": "seed",
+        "min": 0
+      },
+      {
+        "key": "fps",
+        "label": "帧率",
+        "type": "integer",
+        "required": false,
+        "default": 24,
+        "bindings": [
+          {
+            "nodeId": "274:91",
+            "field": "fps"
+          }
+        ],
+        "semanticKey": "fps",
+        "min": 1,
+        "max": 60
+      },
+      {
+        "key": "value",
+        "label": "时长",
+        "type": "number",
+        "semanticKey": "value",
+        "required": true,
+        "default": 5,
+        "bindings": [
+          {
+            "nodeId": "274:111",
+            "field": "value"
+          }
+        ]
+      }
+    ],
+    "inputCatalog": [
+      {
+        "id": "278:filename_prefix",
+        "nodeId": "278",
+        "nodeType": "SaveVideo",
+        "nodeTitle": "Save Video",
+        "field": "filename_prefix",
+        "fieldLabel": "文件名前缀",
+        "label": "Save Video / 文件名前缀",
+        "type": "string",
+        "default": "video/ComfyUI",
+        "linked": false
+      },
+      {
+        "id": "278:format",
+        "nodeId": "278",
+        "nodeType": "SaveVideo",
+        "nodeTitle": "Save Video",
+        "field": "format",
+        "fieldLabel": "格式",
+        "label": "Save Video / 格式",
+        "type": "string",
+        "default": "auto",
+        "linked": false
+      },
+      {
+        "id": "278:codec",
+        "nodeId": "278",
+        "nodeType": "SaveVideo",
+        "nodeTitle": "Save Video",
+        "field": "codec",
+        "fieldLabel": "编码器",
+        "label": "Save Video / 编码器",
+        "type": "string",
+        "default": "auto",
+        "linked": false
+      },
+      {
+        "id": "278:format.codec",
+        "nodeId": "278",
+        "nodeType": "SaveVideo",
+        "nodeTitle": "Save Video",
+        "field": "format.codec",
+        "fieldLabel": "编解码器",
+        "label": "Save Video / 编解码器",
+        "type": "string",
+        "default": "auto",
+        "linked": false
+      },
+      {
+        "id": "279:resolution",
+        "nodeId": "279",
+        "nodeType": "easy pixels",
+        "nodeTitle": "Pixels W/H Norm",
+        "field": "resolution",
+        "fieldLabel": "分辨率",
+        "label": "Pixels W/H Norm / 分辨率",
+        "type": "string",
+        "default": "2560 x 1440",
+        "linked": false,
+        "options": [
+          "width x height (custom)",
+          "512 x 512",
+          "512 x 768",
+          "576 x 1024",
+          "768 x 512",
+          "768 x 768",
+          "768 x 1024",
+          "768 x 1280",
+          "768 x 1344",
+          "768 x 1536",
+          "816 x 1920",
+          "832 x 1152",
+          "832 x 1216",
+          "896 x 1152",
+          "896 x 1088",
+          "1024 x 1024",
+          "1024 x 576",
+          "1024 x 768",
+          "1080 x 1920",
+          "1440 x 2560",
+          "1088 x 896",
+          "1216 x 832",
+          "1152 x 832",
+          "1152 x 896",
+          "1280 x 768",
+          "1344 x 768",
+          "1536 x 640",
+          "1536 x 768",
+          "1920 x 816",
+          "1920 x 1080",
+          "2560 x 1440"
+        ]
+      },
+      {
+        "id": "279:width",
+        "nodeId": "279",
+        "nodeType": "easy pixels",
+        "nodeTitle": "Pixels W/H Norm",
+        "field": "width",
+        "fieldLabel": "宽度",
+        "label": "Pixels W/H Norm / 宽度",
+        "type": "integer",
+        "default": 512,
+        "linked": false
+      },
+      {
+        "id": "279:height",
+        "nodeId": "279",
+        "nodeType": "easy pixels",
+        "nodeTitle": "Pixels W/H Norm",
+        "field": "height",
+        "fieldLabel": "高度",
+        "label": "Pixels W/H Norm / 高度",
+        "type": "integer",
+        "default": 512,
+        "linked": false
+      },
+      {
+        "id": "279:scale",
+        "nodeId": "279",
+        "nodeType": "easy pixels",
+        "nodeTitle": "Pixels W/H Norm",
+        "field": "scale",
+        "fieldLabel": "缩放系数",
+        "label": "Pixels W/H Norm / 缩放系数",
+        "type": "number",
+        "default": 2,
+        "linked": false
+      },
+      {
+        "id": "279:flip_w/h",
+        "nodeId": "279",
+        "nodeType": "easy pixels",
+        "nodeTitle": "Pixels W/H Norm",
+        "field": "flip_w/h",
+        "fieldLabel": "翻转宽高",
+        "label": "Pixels W/H Norm / 翻转宽高",
+        "type": "boolean",
+        "default": false,
+        "linked": false
+      },
+      {
+        "id": "274:11:vae_name",
+        "nodeId": "274:11",
+        "nodeType": "VAELoader",
+        "nodeTitle": "Load VAE",
+        "field": "vae_name",
+        "fieldLabel": "vae名称",
+        "label": "Load VAE / vae名称",
+        "type": "string",
+        "default": "minimax_h3_video_vae_int8_convrot.safetensors",
+        "linked": false,
+        "options": [
+          "Wan2_1_VAE_bf16.safetensors",
+          "ae.sft",
+          "hunyuan_video_vae_bf16.safetensors",
+          "hunyuan_video_vae_fp32.safetensors",
+          "minimax_h3_audio_vae_fp32.safetensors",
+          "minimax_h3_image_vae_fp16.safetensors",
+          "minimax_h3_video_vae_int8_convrot.safetensors",
+          "qwen_image_vae.safetensors",
+          "seedvr2_ema_vae_fp16.safetensors",
+          "wan2.2_vae.safetensors",
+          "wan_2.1_vae.safetensors",
+          "wan_2.1_vae_fp32.safetensors",
+          "taesd",
+          "taesdxl",
+          "pixel_space"
+        ]
+      },
+      {
+        "id": "274:24:vae_name",
+        "nodeId": "274:24",
+        "nodeType": "VAELoader",
+        "nodeTitle": "Load VAE",
+        "field": "vae_name",
+        "fieldLabel": "vae名称",
+        "label": "Load VAE / vae名称",
+        "type": "string",
+        "default": "minimax_h3_audio_vae_fp32.safetensors",
+        "linked": false,
+        "options": [
+          "Wan2_1_VAE_bf16.safetensors",
+          "ae.sft",
+          "hunyuan_video_vae_bf16.safetensors",
+          "hunyuan_video_vae_fp32.safetensors",
+          "minimax_h3_audio_vae_fp32.safetensors",
+          "minimax_h3_image_vae_fp16.safetensors",
+          "minimax_h3_video_vae_int8_convrot.safetensors",
+          "qwen_image_vae.safetensors",
+          "seedvr2_ema_vae_fp16.safetensors",
+          "wan2.2_vae.safetensors",
+          "wan_2.1_vae.safetensors",
+          "wan_2.1_vae_fp32.safetensors",
+          "taesd",
+          "taesdxl",
+          "pixel_space"
+        ]
+      },
+      {
+        "id": "274:17:sampler_name",
+        "nodeId": "274:17",
+        "nodeType": "KSamplerSelect",
+        "nodeTitle": "KSamplerSelect",
+        "field": "sampler_name",
+        "fieldLabel": "采样器名称",
+        "label": "KSamplerSelect / 采样器名称",
+        "type": "string",
+        "default": "res_multistep",
+        "linked": false
+      },
+      {
+        "id": "274:9:scheduler",
+        "nodeId": "274:9",
+        "nodeType": "BasicScheduler",
+        "nodeTitle": "BasicScheduler",
+        "field": "scheduler",
+        "fieldLabel": "调度器",
+        "label": "BasicScheduler / 调度器",
+        "type": "string",
+        "default": "simple",
+        "linked": false
+      },
+      {
+        "id": "274:9:steps",
+        "nodeId": "274:9",
+        "nodeType": "BasicScheduler",
+        "nodeTitle": "BasicScheduler",
+        "field": "steps",
+        "fieldLabel": "步数",
+        "label": "BasicScheduler / 步数",
+        "type": "integer",
+        "default": 4,
+        "linked": true,
+        "linkedTo": [
+          "274:123",
+          0
+        ]
+      },
+      {
+        "id": "274:9:denoise",
+        "nodeId": "274:9",
+        "nodeType": "BasicScheduler",
+        "nodeTitle": "BasicScheduler",
+        "field": "denoise",
+        "fieldLabel": "降噪",
+        "label": "BasicScheduler / 降噪",
+        "type": "number",
+        "default": 1,
+        "linked": false
+      },
+      {
+        "id": "274:6:unet_name",
+        "nodeId": "274:6",
+        "nodeType": "UNETLoader",
+        "nodeTitle": "Load Diffusion Model",
+        "field": "unet_name",
+        "fieldLabel": "UNet名称",
+        "label": "Load Diffusion Model / UNet名称",
+        "type": "string",
+        "default": "minimax_h3_fl2va_pruned_int8_convrot.safetensors",
+        "linked": false,
+        "options": [
+          "flux\\flux1-dev-fp8.safetensors",
+          "hunyuan\\hunyuan_video_720_cfgdistill_bf16.safetensors",
+          "hunyuan\\hunyuan_video_720_cfgdistill_fp8_e4m3fn.safetensors",
+          "minimax_h3_fl2va_pruned_int8_convrot.safetensors",
+          "minimax_h3_image_pruned_int8_convrot.safetensors",
+          "minimax_h3_ref2va_pruned_int8_convrot.safetensors",
+          "seedvr2_3b_int8_convrot.safetensors",
+          "wan\\Wan2_1-I2V-14B-480P_fp8_e4m3fn.safetensors",
+          "wan\\Wan2_1-InfiniTetalk-Single_fp16.safetensors",
+          "wan\\Wan2_1-InfiniteTalk-Multi_fp16.safetensors",
+          "wan\\WanVideo_2_1_Multitalk_14B_fp8_e4m3fn.safetensors",
+          "wan\\wan2.1_i2v_720p_14B_fp16.safetensors",
+          "wan\\wan2.2_i2v_high_noise_14B_fp8_scaled.safetensors",
+          "wan\\wan2.2_i2v_low_noise_14B_fp8_scaled.safetensors"
+        ]
+      },
+      {
+        "id": "274:6:weight_dtype",
+        "nodeId": "274:6",
+        "nodeType": "UNETLoader",
+        "nodeTitle": "Load Diffusion Model",
+        "field": "weight_dtype",
+        "fieldLabel": "数据类型",
+        "label": "Load Diffusion Model / 数据类型",
+        "type": "string",
+        "default": "default",
+        "linked": false,
+        "options": [
+          "default",
+          "fp8_e4m3fn",
+          "fp8_e4m3fn_fast",
+          "fp8_e5m2"
+        ]
+      },
+      {
+        "id": "274:13:clip_name",
+        "nodeId": "274:13",
+        "nodeType": "CLIPLoader",
+        "nodeTitle": "Load CLIP",
+        "field": "clip_name",
+        "fieldLabel": "CLIP名称",
+        "label": "Load CLIP / CLIP名称",
+        "type": "string",
+        "default": "qwen3vl_32b_minimax_h3_nvfp4_awq.safetensors",
+        "linked": false,
+        "options": [
+          "clip-vit-large-patch14\\model.safetensors",
+          "clip_l.safetensors",
+          "open-clip-xlm-roberta-large-vit-huge-14_visual_fp16.safetensors",
+          "qwen3.5_9b_w4a8_gptq.safetensors",
+          "qwen3vl_32b_minimax_h3_int8_convrot.safetensors",
+          "qwen3vl_32b_minimax_h3_nvfp4_awq.safetensors",
+          "qwen_2.5_vl_7b_fp8_scaled.safetensors",
+          "qwen_3_4b.safetensors",
+          "siglip-so400m-patch14-384\\model.safetensors",
+          "stable-diffusion-2-1-clip-fp16.safetensors",
+          "stable-diffusion-2-1-clip.safetensors",
+          "t5-v1_1-xxl_encoderonly-fp16.safetensors",
+          "t5xxl_fp8_e4m3fn.safetensors",
+          "umt5-xxl-enc-bf16.safetensors",
+          "umt5_xxl_fp8_e4m3fn_scaled.safetensors"
+        ]
+      },
+      {
+        "id": "274:13:type",
+        "nodeId": "274:13",
+        "nodeType": "CLIPLoader",
+        "nodeTitle": "Load CLIP",
+        "field": "type",
+        "fieldLabel": "类型",
+        "label": "Load CLIP / 类型",
+        "type": "string",
+        "default": "minimax",
+        "linked": false,
+        "options": [
+          "stable_diffusion",
+          "stable_cascade",
+          "sd3",
+          "stable_audio",
+          "mochi",
+          "ltxv",
+          "pixart",
+          "cosmos",
+          "lumina2",
+          "wan",
+          "hidream",
+          "chroma",
+          "ace",
+          "omnigen2",
+          "qwen_image",
+          "hunyuan_image",
+          "flux2",
+          "ovis",
+          "longcat_image",
+          "cogvideox",
+          "lens",
+          "pixeldit",
+          "ideogram4",
+          "boogu",
+          "krea2",
+          "joyimage",
+          "mage",
+          "minimax",
+          "yue2",
+          "flux3",
+          "moss_image",
+          "fibo2",
+          "pan2"
+        ]
+      },
+      {
+        "id": "274:13:device",
+        "nodeId": "274:13",
+        "nodeType": "CLIPLoader",
+        "nodeTitle": "Load CLIP",
+        "field": "device",
+        "fieldLabel": "设备",
+        "label": "Load CLIP / 设备",
+        "type": "string",
+        "default": "default",
+        "linked": false,
+        "options": [
+          "default",
+          "cpu"
+        ]
+      },
+      {
+        "id": "274:15:noise_seed",
+        "nodeId": "274:15",
+        "nodeType": "RandomNoise",
+        "nodeTitle": "RandomNoise",
+        "field": "noise_seed",
+        "fieldLabel": "噪波随机种",
+        "label": "RandomNoise / 噪波随机种",
+        "type": "integer",
+        "default": 757358688076805,
+        "linked": false
+      },
+      {
+        "id": "274:91:fps",
+        "nodeId": "274:91",
+        "nodeType": "CreateVideo",
+        "nodeTitle": "Create Video",
+        "field": "fps",
+        "fieldLabel": "帧率",
+        "label": "Create Video / 帧率",
+        "type": "number",
+        "default": 24,
+        "linked": false
+      },
+      {
+        "id": "274:91:bit_depth",
+        "nodeId": "274:91",
+        "nodeType": "CreateVideo",
+        "nodeTitle": "Create Video",
+        "field": "bit_depth",
+        "fieldLabel": "bit_depth",
+        "label": "Create Video / bit_depth",
+        "type": "string",
+        "default": 8,
+        "linked": false
+      },
+      {
+        "id": "274:91:color_space",
+        "nodeId": "274:91",
+        "nodeType": "CreateVideo",
+        "nodeTitle": "Create Video",
+        "field": "color_space",
+        "fieldLabel": "color_space",
+        "label": "Create Video / color_space",
+        "type": "string",
+        "default": "sRGB",
+        "linked": false
+      },
+      {
+        "id": "274:91:chroma_subsampling",
+        "nodeId": "274:91",
+        "nodeType": "CreateVideo",
+        "nodeTitle": "Create Video",
+        "field": "chroma_subsampling",
+        "fieldLabel": "chroma_subsampling",
+        "label": "Create Video / chroma_subsampling",
+        "type": "string",
+        "default": "auto",
+        "linked": false
+      },
+      {
+        "id": "274:91:codec",
+        "nodeId": "274:91",
+        "nodeType": "CreateVideo",
+        "nodeTitle": "Create Video",
+        "field": "codec",
+        "fieldLabel": "codec",
+        "label": "Create Video / codec",
+        "type": "string",
+        "default": "none",
+        "linked": false
+      },
+      {
+        "id": "274:104:prompt",
+        "nodeId": "274:104",
+        "nodeType": "MiniMaxH3ImageToVideo",
+        "nodeTitle": "MiniMax H3 Image to Video",
+        "field": "prompt",
+        "fieldLabel": "提示词",
+        "label": "MiniMax H3 Image to Video / 提示词",
+        "type": "string",
+        "default": "生成一段连贯的电影感视频，明确描述主体、动作、场景、镜头运动、光线、风格和声音。人物外观与服装在镜头中保持一致。",
+        "linked": false
+      },
+      {
+        "id": "274:104:width",
+        "nodeId": "274:104",
+        "nodeType": "MiniMaxH3ImageToVideo",
+        "nodeTitle": "MiniMax H3 Image to Video",
+        "field": "width",
+        "fieldLabel": "宽度",
+        "label": "MiniMax H3 Image to Video / 宽度",
+        "type": "integer",
+        "default": 1344,
+        "linked": true,
+        "linkedTo": [
+          "279",
+          2
+        ]
+      },
+      {
+        "id": "274:104:height",
+        "nodeId": "274:104",
+        "nodeType": "MiniMaxH3ImageToVideo",
+        "nodeTitle": "MiniMax H3 Image to Video",
+        "field": "height",
+        "fieldLabel": "高度",
+        "label": "MiniMax H3 Image to Video / 高度",
+        "type": "integer",
+        "default": 768,
+        "linked": true,
+        "linkedTo": [
+          "279",
+          3
+        ]
+      },
+      {
+        "id": "274:104:length",
+        "nodeId": "274:104",
+        "nodeType": "MiniMaxH3ImageToVideo",
+        "nodeTitle": "MiniMax H3 Image to Video",
+        "field": "length",
+        "fieldLabel": "长度",
+        "label": "MiniMax H3 Image to Video / 长度",
+        "type": "integer",
+        "default": 73,
+        "linked": true,
+        "linkedTo": [
+          "274:107",
+          1
+        ]
+      },
+      {
+        "id": "274:107:expression",
+        "nodeId": "274:107",
+        "nodeType": "ComfyMathExpression",
+        "nodeTitle": "Math Expression",
+        "field": "expression",
+        "fieldLabel": "表达式",
+        "label": "Math Expression / 表达式",
+        "type": "string",
+        "default": "max(5, round(a * 24)) + (5 - (max(5, round(a * 24)) % 17)) % 17",
+        "linked": false
+      },
+      {
+        "id": "274:111:value",
+        "nodeId": "274:111",
+        "nodeType": "PrimitiveFloat",
+        "nodeTitle": "Float (duration)",
+        "field": "value",
+        "fieldLabel": "值",
+        "label": "Float (duration) / 值",
+        "type": "number",
+        "default": 5,
+        "linked": false
+      },
+      {
+        "id": "274:121:lora_name",
+        "nodeId": "274:121",
+        "nodeType": "LoraLoaderModelOnly",
+        "nodeTitle": "Load LoRA",
+        "field": "lora_name",
+        "fieldLabel": "LoRA名称",
+        "label": "Load LoRA / LoRA名称",
+        "type": "string",
+        "default": "minimax_h3_turbo_v4_step600_ema.safetensors",
+        "linked": false,
+        "options": [
+          "HunyuanVideo_dashtoon_keyframe_lora_converted_bf16.safetensors",
+          "Qwen-Image-Edit-2511-Lightning-4steps-V1.0-bf16.safetensors",
+          "Qwen-Image-Lightning-4steps-V1.0.safetensors",
+          "Qwen-Image-Lightning-8steps-V2.0.safetensors",
+          "WanAnimate_relight_lora_fp16.safetensors",
+          "armor_rank128_bf16.safetensors",
+          "flux\\3D视觉运营拟人化素材库_V1.0黑白底.safetensors",
+          "flux\\FLUX.古风书生装扮_V1.safetensors",
+          "flux\\ICEdit-MoE-LoRA.safetensors",
+          "flux\\IcEidt一致性辅助-T8.safetensors",
+          "flux\\XLabs_AIflux_RealismLora.safetensors",
+          "flux\\cat_seven_rank128_bf16.safetensors",
+          "flux\\cat_seven_v2_rank128_bf16.safetensors",
+          "flux\\flux1-depth-dev-lora.safetensors",
+          "flux\\汉服-仙气-古风_东方美学&传统服饰摄影_V.1.safetensors",
+          "hyvid_I2V_lora_embrace.safetensors",
+          "ip-adapter-faceid-plus_sd15_lora.safetensors",
+          "ip-adapter-faceid-plusv2_sd15_lora.safetensors",
+          "ip-adapter-faceid-plusv2_sdxl_lora.safetensors",
+          "ip-adapter-faceid_sd15_lora.safetensors",
+          "ip-adapter-faceid_sdxl_lora.safetensors",
+          "lightx2v_I2V_14B_480p_cfg_step_distill_rank128_bf16.safetensors",
+          "lightx2v_I2V_14B_480p_cfg_step_distill_rank64_bf16.safetensors",
+          "minimax_h3_fl2v_turbo_8step_v1.0_comfyui_bf16.safetensors",
+          "minimax_h3_ref2v_turbo_4step_v0.1_comfyui_bf16.safetensors",
+          "minimax_h3_turbo_v4_step600_ema.safetensors",
+          "wan\\FastWan_T2V_14B_480p_lora_rank_128_bf16.safetensors",
+          "wan\\Wan2.2-Fun-A14B-InP-low-noise-HPS2.1.safetensors",
+          "wan\\Wan2.2-Lightning_I2V-A14B-4steps-lora_LOW_fp16-6bc71d77163c.safetensors",
+          "wan\\Wan2.2-Lightning_I2V-A14B-4steps-lora_LOW_fp16.safetensors",
+          "wan\\Wan21_CausVid_14B_T2V_lora_rank32.safetensors",
+          "wan\\Wan21_PusaV1_LoRA_14B_rank512_bf16.safetensors",
+          "wan\\Wan21_T2V_14B_lightx2v_cfg_step_distill_lora_rank32.safetensors",
+          "wan\\WanAnimate_relight_lora_fp16.safetensors",
+          "wan\\wan2.2_i2v_lightx2v_4steps_lora_v1_high_noise.safetensors",
+          "wan\\wan2.2_i2v_lightx2v_4steps_lora_v1_low_noise.safetensors",
+          "wan\\wan2.2_t2v_lightx2v_4steps_lora_v1.1_high_noise.safetensors",
+          "wan\\wan2.2_t2v_lightx2v_4steps_lora_v1.1_low_noise.safetensors"
+        ]
+      },
+      {
+        "id": "274:121:strength_model",
+        "nodeId": "274:121",
+        "nodeType": "LoraLoaderModelOnly",
+        "nodeTitle": "Load LoRA",
+        "field": "strength_model",
+        "fieldLabel": "模型强度",
+        "label": "Load LoRA / 模型强度",
+        "type": "number",
+        "default": 1,
+        "linked": false
+      },
+      {
+        "id": "274:122:switch",
+        "nodeId": "274:122",
+        "nodeType": "ComfySwitchNode",
+        "nodeTitle": "If/Else Switch (Model)",
+        "field": "switch",
+        "fieldLabel": "切换",
+        "label": "If/Else Switch (Model) / 切换",
+        "type": "boolean",
+        "default": false,
+        "linked": true,
+        "linkedTo": [
+          "274:126",
+          0
+        ]
+      },
+      {
+        "id": "274:123:switch",
+        "nodeId": "274:123",
+        "nodeType": "ComfySwitchNode",
+        "nodeTitle": "If/Else Switch (Steps)",
+        "field": "switch",
+        "fieldLabel": "切换",
+        "label": "If/Else Switch (Steps) / 切换",
+        "type": "boolean",
+        "default": false,
+        "linked": true,
+        "linkedTo": [
+          "274:126",
+          0
+        ]
+      },
+      {
+        "id": "274:124:value",
+        "nodeId": "274:124",
+        "nodeType": "PrimitiveInt",
+        "nodeTitle": "Int",
+        "field": "value",
+        "fieldLabel": "数值",
+        "label": "Int / 数值",
+        "type": "integer",
+        "default": 20,
+        "linked": false
+      },
+      {
+        "id": "274:125:value",
+        "nodeId": "274:125",
+        "nodeType": "PrimitiveInt",
+        "nodeTitle": "Int",
+        "field": "value",
+        "fieldLabel": "数值",
+        "label": "Int / 数值",
+        "type": "integer",
+        "default": 4,
+        "linked": false
+      },
+      {
+        "id": "274:126:value",
+        "nodeId": "274:126",
+        "nodeType": "PrimitiveBoolean",
+        "nodeTitle": "Boolean (Enable Lightning LoRA)",
+        "field": "value",
+        "fieldLabel": "值",
+        "label": "Boolean (Enable Lightning LoRA) / 值",
+        "type": "boolean",
+        "default": false,
+        "linked": false
+      }
+    ],
+    "topology": {
+      "nodes": [
+        {
+          "id": "278",
+          "classType": "SaveVideo",
+          "title": "SaveVideo",
+          "pos": [
+            689,
+            5203
+          ],
+          "size": [
+            270,
+            106
+          ],
+          "mode": 0,
+          "subgraph": false
+        },
+        {
+          "id": "279",
+          "classType": "easy pixels",
+          "title": "easy pixels",
+          "pos": [
+            -371,
+            5947
+          ],
+          "size": [
+            270,
+            234
+          ],
+          "mode": 0,
+          "subgraph": false
+        },
+        {
+          "id": "274:11",
+          "classType": "VAELoader",
+          "title": "VAELoader",
+          "pos": [
+            57,
+            6404
+          ],
+          "size": [
+            640,
+            100
+          ],
+          "mode": 0,
+          "subgraph": false
+        },
+        {
+          "id": "274:24",
+          "classType": "VAELoader",
+          "title": "VAELoader",
+          "pos": [
+            57,
+            6554
+          ],
+          "size": [
+            650,
+            100
+          ],
+          "mode": 0,
+          "subgraph": false
+        },
+        {
+          "id": "274:23",
+          "classType": "VAEDecodeAudio",
+          "title": "VAEDecodeAudio",
+          "pos": [
+            2837,
+            6184
+          ],
+          "size": [
+            230,
+            80
+          ],
+          "mode": 0,
+          "subgraph": false
+        },
+        {
+          "id": "274:10",
+          "classType": "VAEDecode",
+          "title": "VAEDecode",
+          "pos": [
+            2837,
+            6044
+          ],
+          "size": [
+            230,
+            80
+          ],
+          "mode": 0,
+          "subgraph": false
+        },
+        {
+          "id": "274:17",
+          "classType": "KSamplerSelect",
+          "title": "KSamplerSelect",
+          "pos": [
+            2077,
+            6144
+          ],
+          "size": [
+            370,
+            90
+          ],
+          "mode": 0,
+          "subgraph": false
+        },
+        {
+          "id": "274:9",
+          "classType": "BasicScheduler",
+          "title": "BasicScheduler",
+          "pos": [
+            2077,
+            6294
+          ],
+          "size": [
+            370,
+            150
+          ],
+          "mode": 0,
+          "subgraph": false
+        },
+        {
+          "id": "274:14",
+          "classType": "SamplerCustomAdvanced",
+          "title": "SamplerCustomAdvanced",
+          "pos": [
+            2497,
+            5974
+          ],
+          "size": [
+            230,
+            390
+          ],
+          "mode": 0,
+          "subgraph": false
+        },
+        {
+          "id": "274:16",
+          "classType": "BasicGuider",
+          "title": "BasicGuider",
+          "pos": [
+            2077,
+            6014
+          ],
+          "size": [
+            360,
+            80
+          ],
+          "mode": 0,
+          "subgraph": false
+        },
+        {
+          "id": "274:6",
+          "classType": "UNETLoader",
+          "title": "UNETLoader",
+          "pos": [
+            57,
+            5844
+          ],
+          "size": [
+            640,
+            120
+          ],
+          "mode": 0,
+          "subgraph": false
+        },
+        {
+          "id": "274:13",
+          "classType": "CLIPLoader",
+          "title": "CLIPLoader",
+          "pos": [
+            57,
+            6204
+          ],
+          "size": [
+            640,
+            150
+          ],
+          "mode": 0,
+          "subgraph": false
+        },
+        {
+          "id": "274:15",
+          "classType": "RandomNoise",
+          "title": "RandomNoise",
+          "pos": [
+            2077,
+            5854
+          ],
+          "size": [
+            360,
+            90
+          ],
+          "mode": 0,
+          "subgraph": false
+        },
+        {
+          "id": "274:91",
+          "classType": "CreateVideo",
+          "title": "CreateVideo",
+          "pos": [
+            3167,
+            6084
+          ],
+          "size": [
+            270,
+            174
+          ],
+          "mode": 0,
+          "subgraph": false
+        },
+        {
+          "id": "274:104",
+          "classType": "MiniMaxH3ImageToVideo",
+          "title": "MiniMaxH3ImageToVideo",
+          "pos": [
+            777,
+            5934
+          ],
+          "size": [
+            430,
+            550
+          ],
+          "mode": 0,
+          "subgraph": false
+        },
+        {
+          "id": "274:107",
+          "classType": "ComfyMathExpression",
+          "title": "ComfyMathExpression",
+          "pos": [
+            367,
+            6934
+          ],
+          "size": [
+            360,
+            170
+          ],
+          "mode": 0,
+          "subgraph": false
+        },
+        {
+          "id": "274:111",
+          "classType": "PrimitiveFloat",
+          "title": "Float (duration)",
+          "pos": [
+            57,
+            6934
+          ],
+          "size": [
+            270,
+            90
+          ],
+          "mode": 0,
+          "subgraph": false
+        },
+        {
+          "id": "274:121",
+          "classType": "LoraLoaderModelOnly",
+          "title": "LoraLoaderModelOnly",
+          "pos": [
+            57,
+            6024
+          ],
+          "size": [
+            640,
+            130
+          ],
+          "mode": 0,
+          "subgraph": false
+        },
+        {
+          "id": "274:122",
+          "classType": "ComfySwitchNode",
+          "title": "If/Else Switch (Model)",
+          "pos": [
+            1677,
+            5984
+          ],
+          "size": [
+            270,
+            110
+          ],
+          "mode": 0,
+          "subgraph": false
+        },
+        {
+          "id": "274:123",
+          "classType": "ComfySwitchNode",
+          "title": "If/Else Switch (Steps)",
+          "pos": [
+            1677,
+            6174
+          ],
+          "size": [
+            270,
+            110
+          ],
+          "mode": 0,
+          "subgraph": false
+        },
+        {
+          "id": "274:124",
+          "classType": "PrimitiveInt",
+          "title": "PrimitiveInt",
+          "pos": [
+            1327,
+            6114
+          ],
+          "size": [
+            270,
+            90
+          ],
+          "mode": 0,
+          "subgraph": false
+        },
+        {
+          "id": "274:125",
+          "classType": "PrimitiveInt",
+          "title": "PrimitiveInt",
+          "pos": [
+            1327,
+            6254
+          ],
+          "size": [
+            270,
+            90
+          ],
+          "mode": 0,
+          "subgraph": false
+        },
+        {
+          "id": "274:126",
+          "classType": "PrimitiveBoolean",
+          "title": "Boolean (Enable Lightning LoRA)",
+          "pos": [
+            1327,
+            6404
+          ],
+          "size": [
+            270,
+            90
+          ],
+          "mode": 0,
+          "subgraph": false
+        }
+      ],
+      "links": [
+        {
+          "originId": "274:24",
+          "originSlot": 0,
+          "targetId": "274:23",
+          "targetSlot": 1,
+          "type": "VAE"
+        },
+        {
+          "originId": "274:11",
+          "originSlot": 0,
+          "targetId": "274:10",
+          "targetSlot": 1,
+          "type": "VAE"
+        },
+        {
+          "originId": "274:15",
+          "originSlot": 0,
+          "targetId": "274:14",
+          "targetSlot": 0,
+          "type": "NOISE"
+        },
+        {
+          "originId": "274:16",
+          "originSlot": 0,
+          "targetId": "274:14",
+          "targetSlot": 1,
+          "type": "GUIDER"
+        },
+        {
+          "originId": "274:17",
+          "originSlot": 0,
+          "targetId": "274:14",
+          "targetSlot": 2,
+          "type": "SAMPLER"
+        },
+        {
+          "originId": "274:9",
+          "originSlot": 0,
+          "targetId": "274:14",
+          "targetSlot": 3,
+          "type": "SIGMAS"
+        },
+        {
+          "originId": "274:104",
+          "originSlot": 1,
+          "targetId": "274:14",
+          "targetSlot": 4,
+          "type": "LATENT"
+        },
+        {
+          "originId": "274:104",
+          "originSlot": 0,
+          "targetId": "274:16",
+          "targetSlot": 1,
+          "type": "CONDITIONING"
+        },
+        {
+          "originId": "274:10",
+          "originSlot": 0,
+          "targetId": "274:91",
+          "targetSlot": 0,
+          "type": "IMAGE"
+        },
+        {
+          "originId": "274:23",
+          "originSlot": 0,
+          "targetId": "274:91",
+          "targetSlot": 1,
+          "type": "AUDIO"
+        },
+        {
+          "originId": "274:13",
+          "originSlot": 0,
+          "targetId": "274:104",
+          "targetSlot": 0,
+          "type": "CLIP"
+        },
+        {
+          "originId": "274:11",
+          "originSlot": 0,
+          "targetId": "274:104",
+          "targetSlot": 1,
+          "type": "VAE"
+        },
+        {
+          "originId": "274:107",
+          "originSlot": 1,
+          "targetId": "274:104",
+          "targetSlot": 7,
+          "type": "INT"
+        },
+        {
+          "originId": "279",
+          "originSlot": 2,
+          "targetId": "274:104",
+          "targetSlot": 5,
+          "type": "INT"
+        },
+        {
+          "originId": "279",
+          "originSlot": 3,
+          "targetId": "274:104",
+          "targetSlot": 6,
+          "type": "INT"
+        },
+        {
+          "originId": "274:14",
+          "originSlot": 0,
+          "targetId": "274:10",
+          "targetSlot": 0,
+          "type": "LATENT"
+        },
+        {
+          "originId": "274:14",
+          "originSlot": 0,
+          "targetId": "274:23",
+          "targetSlot": 0,
+          "type": "LATENT"
+        },
+        {
+          "originId": "274:6",
+          "originSlot": 0,
+          "targetId": "274:121",
+          "targetSlot": 0,
+          "type": "MODEL"
+        },
+        {
+          "originId": "274:6",
+          "originSlot": 0,
+          "targetId": "274:122",
+          "targetSlot": 0,
+          "type": "MODEL"
+        },
+        {
+          "originId": "274:121",
+          "originSlot": 0,
+          "targetId": "274:122",
+          "targetSlot": 1,
+          "type": "MODEL"
+        },
+        {
+          "originId": "274:122",
+          "originSlot": 0,
+          "targetId": "274:9",
+          "targetSlot": 0,
+          "type": "MODEL"
+        },
+        {
+          "originId": "274:124",
+          "originSlot": 0,
+          "targetId": "274:123",
+          "targetSlot": 0,
+          "type": "INT"
+        },
+        {
+          "originId": "274:125",
+          "originSlot": 0,
+          "targetId": "274:123",
+          "targetSlot": 1,
+          "type": "INT"
+        },
+        {
+          "originId": "274:126",
+          "originSlot": 0,
+          "targetId": "274:122",
+          "targetSlot": 2,
+          "type": "BOOLEAN"
+        },
+        {
+          "originId": "274:126",
+          "originSlot": 0,
+          "targetId": "274:123",
+          "targetSlot": 2,
+          "type": "BOOLEAN"
+        },
+        {
+          "originId": "274:122",
+          "originSlot": 0,
+          "targetId": "274:16",
+          "targetSlot": 0,
+          "type": "MODEL"
+        },
+        {
+          "originId": "274:123",
+          "originSlot": 0,
+          "targetId": "274:9",
+          "targetSlot": 2,
+          "type": "INT"
+        },
+        {
+          "originId": "274:91",
+          "originSlot": 0,
+          "targetId": "278",
+          "targetSlot": 0,
+          "type": "VIDEO"
+        },
+        {
+          "originId": "274:111",
+          "originSlot": 0,
+          "targetId": "274:107",
+          "targetSlot": 0,
+          "type": "FLOAT"
+        }
+      ],
+      "source": "ui_workflow"
+    },
+    "outputNodeId": "278"
+  }
+}

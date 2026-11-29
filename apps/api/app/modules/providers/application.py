@@ -8,7 +8,7 @@ import uuid
 from collections.abc import AsyncIterator, Callable
 from datetime import UTC, datetime
 from time import perf_counter
-from typing import Any
+from typing import Any, cast
 
 from app.modules.conversations.events import CodexEvent
 from app.modules.providers.commands import (
@@ -120,6 +120,41 @@ class ProviderService:
             agent_video_enabled=command.agent_video_enabled,
         )
         return self.get_preferences()
+
+    def set_default_media_model_if_empty(
+        self,
+        model_id: str,
+        kind: str,
+    ) -> bool:
+        if kind not in {"image", "video"}:
+            return False
+        current = self.get_preferences()
+        field = "defaultImageModelId" if kind == "image" else "defaultVideoModelId"
+        if current.get(field):
+            return False
+        row = self._repository.resolve_media_model(model_id)
+        if not row:
+            return False
+        capabilities = json.loads(str(row["capabilities_json"]))
+        expected = "image_generation" if kind == "image" else "video_generation"
+        if expected not in capabilities:
+            return False
+        self._repository.update_preferences(
+            default_text_model_id=cast(str | None, current.get("defaultTextModelId")),
+            default_image_model_id=(
+                model_id
+                if kind == "image"
+                else cast(str | None, current.get("defaultImageModelId"))
+            ),
+            default_video_model_id=(
+                model_id
+                if kind == "video"
+                else cast(str | None, current.get("defaultVideoModelId"))
+            ),
+            agent_image_enabled=bool(current.get("agentImageEnabled")),
+            agent_video_enabled=bool(current.get("agentVideoEnabled")),
+        )
+        return True
 
     def resolve_text_route(
         self,

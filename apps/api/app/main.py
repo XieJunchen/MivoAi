@@ -66,6 +66,18 @@ def create_app(
         api.state.recovered_conversation_turns = (
             conversation_service.recover_interrupted()
         )
+        try:
+            api.state.installed_workflow_templates = (
+                workflow_service.install_builtin_templates()
+            )
+            api.state.workflow_template_error = None
+        except Exception as exc:  # noqa: BLE001 - startup remains available
+            api.state.installed_workflow_templates = {
+                "installed": 0,
+                "skipped": 0,
+                "templates": 0,
+            }
+            api.state.workflow_template_error = str(exc)
         startup_error: str | None = None
         try:
             await codex_client.start()

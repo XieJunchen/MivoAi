@@ -28,6 +28,7 @@ class Settings:
     asset_dir: Path
     drama_workspace: Path
     creative_workspace_dir: Path
+    workflow_templates_dir: Path
     protocol_logging_enabled: bool
     allowed_hosts: tuple[str, ...] = ("127.0.0.1", "localhost", "testserver")
     allowed_origins: tuple[str, ...] = (
@@ -73,6 +74,12 @@ class Settings:
                 os.getenv(
                     "ZAOJING_CREATIVE_WORKSPACE_DIR",
                     project_root / "runtime/creative-projects",
+                )
+            ),
+            workflow_templates_dir=Path(
+                os.getenv(
+                    "ZAOJING_WORKFLOW_TEMPLATES_DIR",
+                    project_root / "apps/api/app/modules/workflows/builtin_templates",
                 )
             ),
             comfyui_url=_comfyui_url_from_env(),

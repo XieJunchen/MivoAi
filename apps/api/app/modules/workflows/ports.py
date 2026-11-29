@@ -4,7 +4,11 @@ from __future__ import annotations
 
 from typing import Any, Protocol
 
-from app.modules.workflows.domain import ComfyWorkflowRecord, ConvertedWorkflow
+from app.modules.workflows.domain import (
+    ComfyWorkflowRecord,
+    ConvertedWorkflow,
+    WorkflowTemplate,
+)
 
 
 class ComfyCatalogPort(Protocol):
@@ -42,6 +46,18 @@ class WorkflowAssetRecorder(Protocol):
     def get_content(self, asset_id: str) -> tuple[str, str | None]: ...
 
 
+class WorkflowTemplateSource(Protocol):
+    def list(self) -> list[WorkflowTemplate]: ...
+
+
+class WorkflowDefaultPreferencePort(Protocol):
+    def set_default_media_model_if_empty(
+        self,
+        model_id: str,
+        kind: str,
+    ) -> bool: ...
+
+
 class WorkflowRepositoryPort(Protocol):
     def upsert(
         self,
@@ -53,7 +69,14 @@ class WorkflowRepositoryPort(Protocol):
 
     def get(self, workflow_id: str) -> ComfyWorkflowRecord | None: ...
 
+    def get_by_source_filename(
+        self,
+        source_filename: str,
+    ) -> ComfyWorkflowRecord | None: ...
+
     def list(self) -> list[ComfyWorkflowRecord]: ...
+
+    def install_template(self, template: WorkflowTemplate) -> bool: ...
 
     def set_enabled(self, workflow_id: str, enabled: bool) -> None: ...
 

@@ -7,7 +7,11 @@ import uuid
 from typing import Any
 
 from app.adapters.persistence.database import Database
-from app.modules.workflows.domain import ComfyWorkflowRecord, ConvertedWorkflow
+from app.modules.workflows.domain import (
+    ComfyWorkflowRecord,
+    ConvertedWorkflow,
+    WorkflowTemplate,
+)
 
 
 class ComfyWorkflowRepository:
@@ -167,12 +171,104 @@ class ComfyWorkflowRepository:
             ).fetchone()
         return _record(row)
 
+    def get_by_source_filename(
+        self,
+        source_filename: str,
+    ) -> ComfyWorkflowRecord | None:
+        with self._database.transaction() as connection:
+            row = connection.execute(
+                "SELECT * FROM comfy_workflows WHERE source_filename = ?",
+                (source_filename,),
+            ).fetchone()
+        return _record(row)
+
     def list(self) -> list[ComfyWorkflowRecord]:
         with self._database.transaction() as connection:
             rows = connection.execute(
                 "SELECT * FROM comfy_workflows ORDER BY updated_at DESC, rowid DESC"
             ).fetchall()
         return [record for row in rows if (record := _record(row))]
+
+    def install_template(self, template: WorkflowTemplate) -> bool:
+        existing = self.get_by_source_filename(template.source_filename)
+        if existing:
+            return False
+        workflow_id = f"builtin-{template.slug}"
+        model_id = f"template-{template.slug}"
+        with self._database.transaction() as connection:
+            tombstone = connection.execute(
+                """
+                SELECT integration_status FROM models
+                WHERE id = ?
+                """,
+                (model_id,),
+            ).fetchone()
+        if tombstone and tombstone["integration_status"] == "deleted":
+            return False
+        config_json = json.dumps(
+            {
+                "kind": "comfy_workflow",
+                "workflowId": workflow_id,
+                "apiGraph": template.api_graph,
+                "bindings": template.bindings,
+                "parameters": list(template.parameter_schema),
+                "outputNodeId": template.output_node_id,
+                "templateSlug": template.slug,
+                "templateVersion": template.version,
+            },
+            ensure_ascii=False,
+        )
+        with self._database.transaction() as connection:
+            connection.execute(
+                """
+                INSERT INTO models
+                    (id, provider_id, model_key, name, capabilities_json,
+                     execution_mode, enabled, integration_status, config_json)
+                VALUES (?, 'comfyui', ?, ?, ?, ?, 0, 'testing', ?)
+                """,
+                (
+                    model_id,
+                    f"template:{template.slug}",
+                    template.name,
+                    json.dumps([template.capability]),
+                    (
+                        "async"
+                        if template.capability
+                        in {"video_generation", "video_processing"}
+                        else "sync"
+                    ),
+                    config_json,
+                ),
+            )
+            connection.execute(
+                """
+                INSERT INTO comfy_workflows
+                    (id, source_filename, name, capability, status,
+                     api_graph_json, bindings_json, parameter_schema_json,
+                     input_catalog_json, topology_json, output_node_id, model_id)
+                VALUES (?, ?, ?, ?, 'untested', ?, ?, ?, ?, ?, ?, ?)
+                """,
+                (
+                    workflow_id,
+                    template.source_filename,
+                    template.name,
+                    template.capability,
+                    json.dumps(template.api_graph, ensure_ascii=False),
+                    json.dumps(template.bindings, ensure_ascii=False),
+                    json.dumps(
+                        [dict(item) for item in template.parameter_schema],
+                        ensure_ascii=False,
+                    ),
+                    json.dumps(
+                        [dict(item) for item in template.input_catalog],
+                        ensure_ascii=False,
+                    ),
+                    json.dumps(template.topology, ensure_ascii=False),
+                    template.output_node_id,
+                    model_id,
+                ),
+            )
+        return True
 
     def set_enabled(self, workflow_id: str, enabled: bool) -> None:
         with self._database.transaction() as connection:
@@ -328,7 +424,7 @@ class ComfyWorkflowRepository:
                 "SELECT COUNT(*) AS count FROM generation_tasks WHERE model_id = ?",
                 (model_id,),
             ).fetchone()["count"]
-            if task_count:
+            if task_count or model_id.startswith("template-"):
                 connection.execute(
                     """
                     UPDATE models

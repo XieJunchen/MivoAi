@@ -37,6 +37,7 @@ class ConversationMessage:
     turn_id: str | None = None
     reasoning: str = ""
     reasoning_tokens: int = 0
+    tool_calls: tuple[dict[str, object], ...] = ()
 
 
 @dataclass(frozen=True, slots=True)
