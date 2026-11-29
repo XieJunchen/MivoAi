@@ -99,7 +99,77 @@ export function messageMedia(
     }
   }
 
+  collectContentMedia(message.content, add);
   return [...media.values()];
+}
+
+export function messageContentForMarkdown(content: string): string {
+  return content
+    .replace(
+      /```(?:html)?\s*(?=<(?:video|audio|img)\b)[\s\S]*?```/gi,
+      "",
+    )
+    .replace(/<video\b[^>]*>[\s\S]*?<\/video\s*>/gi, "")
+    .replace(/<audio\b[^>]*>[\s\S]*?<\/audio\s*>/gi, "")
+    .replace(/<video\b[^>]*\/?>/gi, "")
+    .replace(/<audio\b[^>]*\/?>/gi, "")
+    .replace(/<img\b[^>]*\/?>/gi, "")
+    .replace(/<\/?(?:source|track)\b[^>]*>/gi, "")
+    .replace(/[ \t]+\n/g, "\n")
+    .replace(/\n{3,}/g, "\n\n")
+    .trim();
+}
+
+function collectContentMedia(
+  content: string,
+  add: (
+    url: unknown,
+    kind: ChatMediaKind,
+    assetId?: string,
+  ) => void,
+) {
+  for (const tag of mediaTags(content, "video")) {
+    for (const url of sourceUrls(tag)) add(url, "video", assetIdFromUrl(url));
+  }
+  for (const tag of mediaTags(content, "audio")) {
+    for (const url of sourceUrls(tag)) add(url, "audio", assetIdFromUrl(url));
+  }
+  for (const tag of mediaTags(content, "img", true)) {
+    for (const url of sourceUrls(tag)) {
+      add(url, "image", assetIdFromUrl(url));
+    }
+  }
+}
+
+function mediaTags(
+  content: string,
+  tag: "video" | "audio" | "img",
+  selfClosing = false,
+): string[] {
+  if (tag === "img" || selfClosing) {
+    return content.match(new RegExp(`<${tag}\\b[^>]*>`, "gi")) ?? [];
+  }
+  return (
+    content.match(
+      new RegExp(`<${tag}\\b[^>]*>[\\s\\S]*?<\\/${tag}\\s*>`, "gi"),
+    ) ?? []
+  );
+}
+
+function sourceUrls(markup: string): string[] {
+  const urls = new Set<string>();
+  const pattern =
+    /\bsrc\s*=\s*(?:"([^"]+)"|'([^']+)'|([^\s>]+))/gi;
+  for (const match of markup.matchAll(pattern)) {
+    const value = (match[1] ?? match[2] ?? match[3] ?? "").trim();
+    if (value) urls.add(value);
+  }
+  return [...urls];
+}
+
+function assetIdFromUrl(url: string): string | undefined {
+  const match = url.match(/\/api\/assets\/([^?#/]+)/i);
+  return match?.[1] ? decodeURIComponent(match[1]) : undefined;
 }
 
 function asRecord(value: unknown): Record<string, unknown> | null {

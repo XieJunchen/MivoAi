@@ -8,7 +8,10 @@ import {
 import type { RefObject } from "react";
 import Markdown from "react-markdown";
 import remarkGfm from "remark-gfm";
-import { messageMedia } from "../../_features/chat/media";
+import {
+  messageContentForMarkdown,
+  messageMedia,
+} from "../../_features/chat/media";
 import type { ChatMessage } from "../../_features/chat/types";
 import { backendResourceUrl } from "../../../shared/ui/backend-resource";
 import { ReasoningPanel } from "./ReasoningPanel";
@@ -145,6 +148,7 @@ export function MessageList({
             <div className="markdown">
               <Markdown
                 remarkPlugins={[remarkGfm]}
+                skipHtml
                 components={{
                   img: ({ src, alt }) =>
                     typeof src === "string" ? (
@@ -165,7 +169,8 @@ export function MessageList({
                     ) : null,
                 }}
               >
-                {message.content || "正在生成回复…"}
+                {messageContentForMarkdown(message.content) ||
+                  (media.length > 0 ? "" : "正在生成回复…")}
               </Markdown>
             </div>
             {message.role === "assistant" &&
