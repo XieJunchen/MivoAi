@@ -4,12 +4,14 @@ from unittest.mock import AsyncMock, MagicMock
 import pytest
 
 from app.adapters.codex.app_server import (
+    AGENT_INSTRUCTIONS,
     DISABLED_PLUGIN_IDS,
     THREAD_CONFIG,
     CodexAppServerClient,
     _subprocess_startup_options,
 )
 from app.adapters.codex.runtime import codex_runtime_signature
+from app.delivery.agent.media_tools import media_dynamic_tool_specs
 from app.shared.errors import AppServerError
 
 
@@ -91,11 +93,13 @@ def test_start_reports_provider_authentication_requirements(
 
 
 def test_create_thread_uses_project_workspace(monkeypatch, tmp_path) -> None:
+    tools = media_dynamic_tool_specs()
     client = CodexAppServerClient(
         tmp_path / "codex",
         tmp_path / "workspace",
         tmp_path / "protocol.log",
         protocol_logging_enabled=False,
+        dynamic_tools=tools,
     )
     request = AsyncMock(return_value={"thread": {"id": "web-thread"}})
     monkeypatch.setattr(client, "request", request)
@@ -108,6 +112,11 @@ def test_create_thread_uses_project_workspace(monkeypatch, tmp_path) -> None:
     assert params["cwd"] == str(tmp_path / "project")
     assert params["config"]["mcp_servers.node_repl.enabled"] is False
     assert params["disabledPluginIds"] == DISABLED_PLUGIN_IDS
+    assert params["dynamicTools"] == tools
+    assert params["developerInstructions"] == AGENT_INSTRUCTIONS
+    assert {tool["name"] for tool in params["dynamicTools"]} >= {
+        "zaojing_get_drama_canvas", "zaojing_update_drama_canvas",
+    }
 
 
 def test_chat_resumes_thread_not_loaded_after_restart(monkeypatch, tmp_path) -> None:
@@ -144,6 +153,7 @@ def test_chat_resumes_thread_not_loaded_after_restart(monkeypatch, tmp_path) -> 
         == DISABLED_PLUGIN_IDS
     )
     assert request.await_args_list[1].args[0] == "turn/start"
+    assert request.await_args_list[0].args[1]["developerInstructions"] == AGENT_INSTRUCTIONS
     assert request.await_args_list[2].args[0] == "turn/interrupt"
     assert request.await_args_list[2].args[1]["turnId"] == "turn-1"
     params = request.await_args_list[1].args[1]
@@ -225,6 +235,29 @@ def test_runtime_signature_changes_when_model_configuration_changes(tmp_path) ->
     second = codex_runtime_signature(tmp_path)
 
     assert first != second
+
+
+def test_runtime_signature_tracks_tool_contract_and_instructions(monkeypatch, tmp_path) -> None:
+    client = CodexAppServerClient(
+        tmp_path / "codex", tmp_path / "workspace", tmp_path / "protocol.log",
+        protocol_logging_enabled=False,
+        dynamic_tools=media_dynamic_tool_specs(),
+    )
+    first = client.runtime_signature()
+    assert client.runtime_signature() == first
+
+    client.dynamic_tools = [
+        tool for tool in client.dynamic_tools if "drama_canvas" not in tool["name"]
+    ]
+    missing_canvas = client.runtime_signature()
+    assert missing_canvas != first
+
+    client.dynamic_tools[0]["inputSchema"]["description"] = "Updated contract"
+    changed_schema = client.runtime_signature()
+    assert changed_schema != missing_canvas
+
+    monkeypatch.setattr("app.adapters.codex.app_server.AGENT_INSTRUCTIONS", "New instructions")
+    assert client.runtime_signature() != changed_schema
 
 
 def test_start_restarts_app_server_when_runtime_signature_changes(

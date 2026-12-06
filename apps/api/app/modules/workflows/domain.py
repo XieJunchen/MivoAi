@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+import hashlib
+import json
+from dataclasses import dataclass, field
 from typing import Any
 
 
@@ -64,6 +66,8 @@ class ComfyWorkflowRecord:
     model_id: str
     test_asset_id: str | None
     test_message: str | None
+    test_prompt: str = ""
+    test_asset_ids: list[str] = field(default_factory=list)
 
 
 @dataclass(frozen=True, slots=True)
@@ -82,3 +86,12 @@ class WorkflowTemplate:
     input_catalog: tuple[dict[str, Any], ...]
     topology: dict[str, Any]
     output_node_id: str
+    replaces_fingerprints: tuple[str, ...] = ()
+
+
+def workflow_fingerprint(definition: dict[str, Any]) -> str:
+    """Identify an entire imported definition before applying a known upgrade."""
+
+    return hashlib.sha256(json.dumps(
+        definition, ensure_ascii=False, sort_keys=True, separators=(",", ":"),
+    ).encode("utf-8")).hexdigest()

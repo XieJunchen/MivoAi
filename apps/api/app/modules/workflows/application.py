@@ -50,23 +50,28 @@ class WorkflowService:
         ).strip().rstrip("/") or DEFAULT_COMFYUI_URL
 
     def install_builtin_templates(self) -> dict[str, object]:
-        """Install missing portable templates without overwriting local edits."""
+        """Install templates and upgrade recognized shipped snapshots."""
 
         if not self._templates:
             return {"installed": 0, "templates": 0}
         templates = self._templates.list()
         installed = 0
+        updated = 0
         skipped = 0
         for template in templates:
-            if self._repository.get_by_source_filename(
+            existing = self._repository.get_by_source_filename(
                 template.source_filename
-            ):
-                skipped += 1
-                continue
+            )
             if self._repository.install_template(template):
-                installed += 1
+                if existing:
+                    updated += 1
+                else:
+                    installed += 1
+            else:
+                skipped += 1
         return {
             "installed": installed,
+            "updated": updated,
             "skipped": skipped,
             "templates": len(templates),
         }
@@ -147,8 +152,12 @@ class WorkflowService:
         asset_ids: list[str] | None = None,
     ) -> dict[str, object]:
         record = self._require(workflow_id)
+        normalized_asset_ids = asset_ids or []
+        self._repository.save_test_inputs(
+            workflow_id, prompt=prompt, asset_ids=normalized_asset_ids
+        )
         uploaded_by_type: dict[str, list[str]] = {}
-        for asset_id in asset_ids or []:
+        for asset_id in normalized_asset_ids:
             asset = self._assets.get(asset_id)
             uploaded_name = await self._comfyui.upload_image(
                 self._base_url,
@@ -255,6 +264,9 @@ class WorkflowService:
         return result
 
     def set_enabled(self, workflow_id: str, enabled: bool) -> dict[str, object]:
+        record = self._require(workflow_id)
+        if record.status not in {"tested", "disabled", "ready"}:
+            raise ProviderConfigurationError("请先测试通过工作流，再启用模型")
         self._repository.set_enabled(workflow_id, enabled)
         return self._view(self._require(workflow_id))
 
@@ -332,6 +344,8 @@ class WorkflowService:
             "modelId": record.model_id,
             "testAssetId": record.test_asset_id,
             "testMessage": record.test_message,
+            "testPrompt": record.test_prompt,
+            "testAssetIds": record.test_asset_ids,
         }
 
     @staticmethod
@@ -349,6 +363,8 @@ class WorkflowService:
             "modelId": record.model_id if record else None,
             "testAssetId": record.test_asset_id if record else None,
             "testMessage": record.test_message if record else None,
+            "testPrompt": record.test_prompt if record else "",
+            "testAssetIds": record.test_asset_ids if record else [],
             "parameters": record.parameter_schema if record else [],
         }
 
@@ -384,21 +400,7 @@ def _workflow_test_values(
 ) -> dict[str, object]:
     """Use saved workflow defaults so testing does not fail on derived controls."""
 
-    values: dict[str, object] = {"prompt": prompt}
-    for parameter in record.parameter_schema:
-        default = parameter.get("default")
-        if default in (None, ""):
-            continue
-        key = str(parameter.get("key") or "")
-        semantic_key = str(
-            parameter.get("semanticKey")
-            or infer_semantic_key(
-                key,
-                str(parameter.get("label") or ""),
-            )
-        )
-        values[key] = default
-        values[semantic_key] = default
+    values: dict[str, object] = {}
     for item in record.input_catalog:
         default = item.get("default")
         if default in (None, ""):
@@ -414,4 +416,22 @@ def _workflow_test_values(
         )
         values[key] = default
         values[semantic_key] = default
+    # The exposed parameter schema is the user's model-facing contract. Apply it
+    # after raw ComfyUI widget defaults so hidden/legacy widget values cannot
+    # overwrite a valid parameter default (for example Qwen resolution 1 vs 0).
+    for parameter in record.parameter_schema:
+        default = parameter.get("default")
+        if default in (None, ""):
+            continue
+        key = str(parameter.get("key") or "")
+        semantic_key = str(
+            parameter.get("semanticKey")
+            or infer_semantic_key(
+                key,
+                str(parameter.get("label") or ""),
+            )
+        )
+        values[key] = default
+        values[semantic_key] = default
+    values["prompt"] = prompt
     return values

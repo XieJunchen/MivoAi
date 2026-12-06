@@ -15,7 +15,7 @@ export function ModelsSectionNav({
   active: "catalog" | "workflows" | "connections";
 }) {
   return (
-    <nav className="models-section-nav" aria-label="模型中心分区">
+    <nav className="mv-model-nav" aria-label="模型中心分区">
       {sections.map(({ href, label, icon: Icon }) => {
         const isActive =
           (active === "catalog" && href === "/models") ||

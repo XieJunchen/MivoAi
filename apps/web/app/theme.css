@@ -1510,7 +1510,7 @@ html[data-theme="dark"]
 }
 
 body {
-  font-size: 15px;
+  font-size: calc(15px * var(--ui-font-scale, 1.12));
   line-height: 1.6;
   -webkit-font-smoothing: antialiased;
   text-rendering: optimizeLegibility;
@@ -1532,7 +1532,7 @@ body {
 }
 
 .studio-brand-copy strong {
-  font-size: 18px !important;
+  font-size: calc(18px * var(--ui-font-scale, 1.12)) !important;
 }
 
 .studio-brand-copy small,
@@ -1547,7 +1547,7 @@ body {
 .studio-create strong,
 .studio-sidebar-footer strong,
 .studio-nav-item {
-  font-size: 13px !important;
+  font-size: calc(13px * var(--ui-font-scale, 1.12)) !important;
 }
 
 .page-heading h1,
@@ -1567,7 +1567,7 @@ body {
 }
 
 .panel-heading strong {
-  font-size: 13.5px !important;
+  font-size: calc(13.5px * var(--ui-font-scale, 1.12)) !important;
 }
 
 .panel-caption,
@@ -1590,7 +1590,7 @@ body {
 }
 
 .model-card h2 {
-  font-size: 18px !important;
+  font-size: calc(18px * var(--ui-font-scale, 1.12)) !important;
 }
 
 .model-card > code,
@@ -1626,7 +1626,7 @@ body {
 }
 
 .drama-project-identity strong {
-  font-size: 16px !important;
+  font-size: calc(16px * var(--ui-font-scale, 1.12)) !important;
 }
 
 .drama-phase-nav button strong,
@@ -1656,7 +1656,7 @@ body {
 
 .drama-agent-panel .markdown,
 .drama-agent-compose .composer.compact textarea {
-  font-size: 13px !important;
+  font-size: calc(13px * var(--ui-font-scale, 1.12)) !important;
   line-height: 1.7 !important;
 }
 
@@ -1692,7 +1692,7 @@ body {
 }
 
 .drama-start-roadmap-head h2 {
-  font-size: 22px !important;
+  font-size: calc(22px * var(--ui-font-scale, 1.12)) !important;
 }
 
 .message p,
@@ -1713,7 +1713,7 @@ body {
 }
 
 .drama-series-overview > header strong {
-  font-size: 14px !important;
+  font-size: calc(14px * var(--ui-font-scale, 1.12)) !important;
 }
 
 .drama-series-episode-main > div:first-child > span {
@@ -1721,7 +1721,7 @@ body {
 }
 
 .drama-series-episode-main > div:first-child strong {
-  font-size: 12.5px !important;
+  font-size: calc(12.5px * var(--ui-font-scale, 1.12)) !important;
 }
 
 .drama-series-metrics b {
@@ -1734,12 +1734,12 @@ body {
 }
 
 .drama-agent-title-line > span {
-  font-size: 9px !important;
+  font-size: calc(9px * var(--ui-font-scale, 1.12)) !important;
   letter-spacing: .05em !important;
 }
 
 .drama-agent-empty > p {
-  font-size: 12.5px !important;
+  font-size: calc(12.5px * var(--ui-font-scale, 1.12)) !important;
   line-height: 1.65 !important;
 }
 
@@ -1749,7 +1749,7 @@ body {
 .drama-agent-composer-head > small,
 .drama-agent-panel .message-author,
 .drama-agent-panel .message-status {
-  font-size: 11px !important;
+  font-size: calc(11px * var(--ui-font-scale, 1.12)) !important;
 }
 
 .drama-agent-suggestions > button strong {
@@ -1761,12 +1761,12 @@ body {
 }
 
 body .studio-main small {
-  font-size: 11px !important;
+  font-size: calc(11px * var(--ui-font-scale, 1.12)) !important;
   line-height: 1.5 !important;
 }
 
 .drama-canvas-chip-row span {
-  font-size: 11px !important;
+  font-size: calc(11px * var(--ui-font-scale, 1.12)) !important;
   line-height: 1.45 !important;
 }
 

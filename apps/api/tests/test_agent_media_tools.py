@@ -1,5 +1,9 @@
 import asyncio
+import json
+from dataclasses import replace
 from pathlib import Path
+
+from fastapi.testclient import TestClient
 
 from app.adapters.codex.app_server import (
     CodexAppServerClient,
@@ -8,7 +12,9 @@ from app.delivery.agent.media_tools import (
     AgentMediaToolService,
     media_dynamic_tool_specs,
 )
+from app.main import create_app
 from app.modules.drama.canvas import CanvasSnapshot
+from app.shared.config import Settings
 
 
 class FakeProviders:
@@ -1506,6 +1512,91 @@ def test_agent_transcribes_audio_to_subtitle_cues() -> None:
     assert result["success"] is True
     assert result["data"]["assetId"] == "transcript-1"
     assert result["data"]["cues"][0]["text"] == "测试字幕"
+
+
+def test_composed_canvas_tools_persist_generation_card_visible_over_http(tmp_path) -> None:
+    settings = replace(
+        Settings.from_env(),
+        database_path=tmp_path / "agent.db",
+        codex_workspace=tmp_path / "chat",
+        drama_workspace=tmp_path / "drama",
+        creative_workspace_dir=tmp_path / "creative",
+        asset_dir=tmp_path / "assets",
+        secret_key_path=tmp_path / "master.key",
+        protocol_log_path=tmp_path / "protocol.log",
+        protocol_logging_enabled=False,
+    )
+    app = create_app(settings=settings)
+    codex = app.state.codex
+    sent = []
+
+    async def capture(payload):
+        sent.append(payload["result"])
+
+    codex._send = capture
+
+    def call(tool, arguments):
+        asyncio.run(codex._handle_server_request({
+            "id": len(sent),
+            "method": "item/tool/call",
+            "params": {"tool": tool, "arguments": json.dumps(arguments)},
+        }))
+        return sent[-1]
+
+    # Calling TestClient without lifespan keeps external model processes stopped.
+    client = TestClient(app)
+    try:
+        project = client.post("/api/drama/projects", json={"idea": "Agent 画布验证"}).json()
+        endpoint = f"/api/drama/projects/{project['id']}/canvas"
+        original = client.get(endpoint).json()
+        existing_node = {
+            "id": "reference", "type": "display", "position": {"x": 0, "y": 0},
+            "data": {
+                "kind": "display", "modality": "image", "title": "参考图",
+                "inputModalities": ["image"], "outputModalities": ["image"],
+                "referenceAssetIds": ["existing-reference"],
+            },
+        }
+        seeded = client.put(endpoint, json={**original, "nodes": [existing_node]}).json()
+        loaded = call("zaojing_get_drama_canvas", {"projectId": project["id"]})
+        assert loaded["success"] is True
+        snapshot = json.loads(loaded["contentItems"][0]["text"])["canvas"]
+        assert snapshot == seeded
+        node = {
+            "id": "five-views", "type": "generation", "position": {"x": 600, "y": 0},
+            "data": {
+                "kind": "generation", "modality": "image", "title": "人物五视图",
+                "prompt": "正面、背面、左侧、右侧和面部特写，统一服装。",
+                "providerId": "comfyui", "modelId": "test-image-model",
+                "taskType": "image_generation", "parameters": {"aspectRatio": "16:9"},
+                "status": "idle", "inputModalities": ["image"],
+                "outputModalities": ["image"],
+            },
+        }
+        edge = {
+            "id": "reference-five-views", "source": "reference", "target": "five-views",
+            "sourceHandle": "output", "targetHandle": "input",
+        }
+        updated = call("zaojing_update_drama_canvas", {
+            **snapshot, "projectId": project["id"],
+            "nodes": [*snapshot["nodes"], node], "edges": [edge],
+        })
+        assert updated["success"] is True
+        saved = client.get(endpoint).json()
+        assert saved == json.loads(updated["contentItems"][0]["text"])["canvas"]
+        assert saved["revision"] == snapshot["revision"] + 1
+        assert saved["nodes"] == [existing_node, node]
+        assert saved["edges"] == [edge]
+        assert app.state.generation_service.list(limit=100)["tasks"] == []
+
+        stale = call("zaojing_update_drama_canvas", {
+            **snapshot, "projectId": project["id"], "nodes": [],
+        })
+        assert stale["success"] is False
+        assert client.get(endpoint).json() == saved
+    finally:
+        client.close()
+        app.state.container.database.close()
 
 
 def test_codex_dynamic_tool_call_returns_client_result() -> None:

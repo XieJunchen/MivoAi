@@ -59,10 +59,10 @@ export function ConnectionsView() {
   }
 
   return (
-    <main className="workbench-page model-page connections-page">
-      <header className="page-heading compact workbench-page-heading">
+    <main className="model-page connections-page mv-models">
+      <header className="mv-page-heading">
         <div>
-          <span className="eyebrow">能力目录</span>
+          <span className="mv-overline">CAPABILITY CENTER</span>
           <h1>连接与测试</h1>
           <p>
             选择默认文本模型、保存供应商密钥，并用一条短提示确认模型能够正常回复。
@@ -83,7 +83,7 @@ export function ConnectionsView() {
       <ModelsSectionNav active="connections" />
 
       <section className="connections-layout">
-        <aside className="workbench-panel connections-form">
+        <aside className="connections-form">
           <div className="panel-heading">
             <div>
               <Network size={18} />

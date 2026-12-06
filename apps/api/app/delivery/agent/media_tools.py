@@ -339,6 +339,19 @@ def media_dynamic_tool_specs() -> list[dict[str, Any]]:
                     "version": {"type": "integer", "minimum": 1, "maximum": 100},
                     "nodes": {
                         "type": "array",
+                        "description": (
+                            "Each node has id, type, position {x,y}, and data. "
+                            "For an image generation card use type='generation', "
+                            "data={kind:'generation',modality:'image',title:'...',"
+                            "prompt:'...',providerId:'discovered provider',"
+                            "modelId:'discovered model',taskType:'image_generation',"
+                            "parameters:{},status:'idle',inputModalities:['image'],"
+                            "outputModalities:['image']}. Prompt belongs directly "
+                            "in data.prompt. Creating a card does not start generation. "
+                            "Other card types are display and operation. Preserve "
+                            "existing node data, referenceAssetIds, resultAssetIds "
+                            "and selectedResultAssetId when editing."
+                        ),
                         "maxItems": 5000,
                         "items": {
                             "type": "object",
@@ -347,6 +360,10 @@ def media_dynamic_tool_specs() -> list[dict[str, Any]]:
                     },
                     "edges": {
                         "type": "array",
+                        "description": (
+                            "Each edge has id, source, target, sourceHandle='output' "
+                            "and targetHandle='input'. Preserve unrelated edges."
+                        ),
                         "maxItems": 10000,
                         "items": {
                             "type": "object",

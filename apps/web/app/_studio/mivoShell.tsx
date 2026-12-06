@@ -44,7 +44,7 @@ function MivoApplicationShell({ children }: { children: ReactNode }) {
   if (pathname === "/drama") return children;
 
   return (
-    <div className="mv-app">
+    <div className={`mv-app${pathname.startsWith("/chat") ? " is-chat" : ""}`}>
       <aside className="mv-rail" aria-label="MivoAi 主导航">
         <Link className="mv-brand" href="/">
           <span className="mv-brand-mark"><Sparkles size={19} /></span>

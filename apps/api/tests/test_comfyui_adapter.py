@@ -17,6 +17,7 @@ from app.adapters.comfyui.client import (
 from app.main import create_app
 from app.modules.workflows.converter import (
     _fill_missing_widgets,
+    _flatten_subgraphs,
     apply_parameter_schema,
     convert_ui_workflow,
     validate_parameter_schema,
@@ -24,6 +25,168 @@ from app.modules.workflows.converter import (
 from app.shared.config import Settings
 from app.shared.errors import AppServerError, ProviderConfigurationError
 from tests.fakes import FakeCodexClient
+
+
+@pytest.mark.parametrize("control", [None, "fixed", "randomize", "increment", "decrement"])
+@pytest.mark.parametrize("named", [False, True])
+def test_subgraph_preserves_sampler_widgets_after_seed_control(control, named):
+    sampler_values = [42, 6, 1, "euler", "simple", 1]
+    if control is not None:
+        sampler_values.insert(1, control)
+    fields = ["seed", "steps", "cfg", "sampler_name", "scheduler", "denoise"]
+    sampler = {
+        "id": 7,
+        "type": "KSampler",
+        "widgets_values": sampler_values,
+        "inputs": [
+            {"name": field, "widget": {"name": field}, "link": link}
+            for field, link in zip(fields, [1, None, None, 2, 3, None], strict=True)
+        ],
+    }
+    if named:
+        sampler["widgets_values_named"] = dict(
+            zip(fields, [42, 6, 1, "euler", "simple", 1], strict=True)
+        )
+    workflow = {
+        "nodes": [
+            {
+                "id": 23,
+                "type": "image-subgraph",
+                "inputs": [
+                    {"name": field, "widget": {"name": field}, "link": None}
+                    for field in ["seed", "sampler_name", "scheduler"]
+                ],
+                "widgets_values": [17, "heun", "normal"],
+            },
+            {
+                "id": 9,
+                "type": "SaveImage",
+                "inputs": [{"name": "images", "link": 5}],
+            },
+        ],
+        "links": [[5, 23, 0, 9, 0, "IMAGE"]],
+        "definitions": {
+            "subgraphs": [{
+                "id": "image-subgraph",
+                "inputNode": {"id": -10},
+                "outputNode": {"id": -20},
+                "nodes": [sampler],
+                "links": [
+                    [1, -10, 0, 7, 0, "INT"],
+                    [2, -10, 1, 7, 3, "COMBO"],
+                    [3, -10, 2, 7, 4, "COMBO"],
+                    [4, 7, 0, -20, 0, "IMAGE"],
+                ],
+            }],
+        },
+    }
+
+    flattened = _flatten_subgraphs(workflow, [])
+    actual = next(node for node in flattened["nodes"] if node["type"] == "KSampler")
+    expected = [17, 6, 1, "heun", "normal", 1]
+    if control is not None:
+        expected.insert(1, control)
+    assert actual["widgets_values"] == expected
+    converted = convert_ui_workflow(flattened, capability="image_generation")
+    assert converted.api_graph["23:7"]["inputs"] == {
+        "seed": 17,
+        "steps": 6,
+        "cfg": 1,
+        "sampler_name": "heun",
+        "scheduler": "normal",
+        "denoise": 1,
+    }
+
+
+@pytest.mark.parametrize("value", ["original prompt", "", False, 0, 0.5])
+@pytest.mark.parametrize("named", [False, True])
+def test_subgraph_passes_values_to_inputs_without_widgets(value, named):
+    container = {
+        "id": 10,
+        "type": "switch-subgraph",
+        "inputs": [
+            {"name": "prompt", "widget": {"name": "prompt"}, "link": None},
+            {"name": "switch", "widget": {"name": "switch"}, "link": None},
+        ],
+        "widgets_values": [value, False],
+    }
+    if named:
+        container["widgets_values_named"] = {"prompt": value, "switch": False}
+    workflow = {
+        "nodes": [
+            container,
+            {
+                "id": 20,
+                "type": "SaveImageAdvanced",
+                "inputs": [
+                    {"name": "images", "link": 10},
+                    {"name": "filename_prefix", "widget": {"name": "filename_prefix"}},
+                ],
+                "widgets_values": ["Qwen_image_2.1"],
+            },
+        ],
+        "links": [[10, 10, 0, 20, 0, "IMAGE"]],
+        "definitions": {
+            "subgraphs": [{
+                "id": "switch-subgraph",
+                "inputNode": {"id": -10},
+                "outputNode": {"id": -20},
+                "inputs": [
+                    {"name": "prompt", "type": "STRING"},
+                    {"name": "switch", "type": "BOOLEAN"},
+                ],
+                "nodes": [
+                    {
+                        "id": 1,
+                        "type": "ComfySwitchNode",
+                        "inputs": [
+                            {"name": "on_false", "type": "*", "link": 1},
+                            {"name": "on_true", "type": "*", "link": 4},
+                            {"name": "switch", "widget": {"name": "switch"}, "link": 2},
+                        ],
+                        "widgets_values": [True],
+                    },
+                    {
+                        "id": 2,
+                        "type": "TextGenerateV2",
+                        "inputs": [
+                            {"name": "prompt", "widget": {"name": "prompt"}, "link": 3},
+                            {"name": "max_length", "widget": {"name": "max_length"}},
+                        ],
+                        "widgets_values": ["initial", 4096],
+                    },
+                ],
+                "links": [
+                    [1, -10, 0, 1, 0, "STRING"],
+                    [2, -10, 1, 1, 2, "BOOLEAN"],
+                    [3, -10, 0, 2, 0, "STRING"],
+                    [4, 2, 0, 1, 1, "STRING"],
+                    [5, 1, 0, -20, 0, "IMAGE"],
+                ],
+            }],
+        },
+    }
+
+    converted = convert_ui_workflow(workflow, capability="image_generation")
+
+    assert converted.api_graph["10:1"]["inputs"] == {
+        "on_false": value,
+        "on_true": ["10:2", 0],
+        "switch": False,
+    }
+    assert converted.api_graph["10:2"]["inputs"] == {"prompt": value, "max_length": 4096}
+    assert converted.output_node_id == "20"
+    assert converted.api_graph["20"]["inputs"] == {
+        "images": ["10:1", 0],
+        "filename_prefix": "Qwen_image_2.1",
+    }
+    prompt = next(item for item in converted.input_catalog if item["field"] == "prompt")
+    assert prompt["bindings"] == [
+        {"nodeId": "10:1", "field": "on_false"},
+        {"nodeId": "10:2", "field": "prompt"},
+    ]
+    assert prompt["default"] == value
+    assert workflow["definitions"]["subgraphs"][0]["nodes"][0]["inputs"][0]["link"] == 1
 
 
 def test_flux_graph_uses_prompt_and_requested_size() -> None:

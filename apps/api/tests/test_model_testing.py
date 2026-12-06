@@ -134,7 +134,7 @@ def test_public_model_contract_hides_workflow_node_bindings() -> None:
         },
         {
             "key": "resolution",
-            "label": "分辨率（1K / 2K / 4K）",
+            "label": "分辨率",
             "type": "string",
             "required": True,
             "default": "2K",

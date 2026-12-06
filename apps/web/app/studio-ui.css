@@ -89,7 +89,7 @@ body {
   font-family:
     "Segoe UI Variable Text", "Microsoft YaHei UI", "PingFang SC",
     ui-sans-serif, system-ui, sans-serif;
-  font-size: 15px;
+  font-size: calc(15px * var(--ui-font-scale, 1.12));
   -webkit-font-smoothing: antialiased;
   text-rendering: optimizeLegibility;
 }
@@ -169,13 +169,13 @@ html[data-theme="dark"] .studio-main::before {
 
 .studio-brand-copy strong {
   color: #f8f5eb;
-  font-size: 20px;
+  font-size: calc(20px * var(--ui-font-scale, 1.12));
   letter-spacing: 0.06em;
 }
 
 .studio-brand-copy small {
   color: #8f9288;
-  font-size: 11px;
+  font-size: calc(11px * var(--ui-font-scale, 1.12));
   letter-spacing: 0.03em;
 }
 
@@ -184,7 +184,7 @@ html[data-theme="dark"] .studio-main::before {
   border-radius: 5px;
   background: #22231e;
   color: #aba99f;
-  font-size: 10px;
+  font-size: calc(10px * var(--ui-font-scale, 1.12));
 }
 
 .studio-create {
@@ -215,12 +215,12 @@ html[data-theme="dark"] .studio-main::before {
 
 .studio-create strong {
   color: #17110e;
-  font-size: 13px;
+  font-size: calc(13px * var(--ui-font-scale, 1.12));
 }
 
 .studio-create small {
   color: rgba(23, 17, 14, 0.66);
-  font-size: 11px;
+  font-size: calc(11px * var(--ui-font-scale, 1.12));
 }
 
 .studio-nav {
@@ -235,7 +235,7 @@ html[data-theme="dark"] .studio-main::before {
 .studio-nav-label {
   padding: 0 11px;
   color: #777a70;
-  font-size: 10px;
+  font-size: calc(10px * var(--ui-font-scale, 1.12));
   font-weight: 750;
   letter-spacing: 0.15em;
 }
@@ -249,7 +249,7 @@ html[data-theme="dark"] .studio-main::before {
   padding: 0 11px;
   border-radius: 11px;
   color: #b1b3aa;
-  font-size: 13px;
+  font-size: calc(13px * var(--ui-font-scale, 1.12));
   font-weight: 620;
   gap: 11px;
 }
@@ -428,7 +428,7 @@ html[data-theme="light"] .studio-theme-switch button.active {
   display: inline-flex;
   align-items: center;
   gap: 9px;
-  font-size: 11px;
+  font-size: calc(11px * var(--ui-font-scale, 1.12));
   font-weight: 780;
   letter-spacing: 0.13em;
   text-transform: uppercase;
@@ -459,7 +459,7 @@ html[data-theme="light"] .studio-theme-switch button.active {
 .drama-studio-heading p {
   max-width: 790px;
   color: var(--studio-body);
-  font-size: 15px;
+  font-size: calc(15px * var(--ui-font-scale, 1.12));
   line-height: 1.72;
 }
 
@@ -562,7 +562,7 @@ html[data-theme="light"] .studio-theme-switch button.active {
 .dashboard-index,
 .creation-index {
   color: var(--studio-accent-strong);
-  font-size: 11px;
+  font-size: calc(11px * var(--ui-font-scale, 1.12));
   font-weight: 780;
   letter-spacing: 0.14em;
   text-transform: uppercase;
@@ -589,7 +589,7 @@ html[data-theme="light"] .studio-theme-switch button.active {
   max-width: 670px;
   margin: 0;
   color: var(--studio-body);
-  font-size: 16px;
+  font-size: calc(16px * var(--ui-font-scale, 1.12));
   line-height: 1.82;
 }
 
@@ -610,7 +610,7 @@ html[data-theme="light"] .studio-theme-switch button.active {
   align-items: center;
   justify-content: center;
   gap: 9px;
-  font-size: 13px;
+  font-size: calc(13px * var(--ui-font-scale, 1.12));
   font-weight: 720;
   transition:
     transform 160ms ease,
@@ -647,7 +647,7 @@ html[data-theme="light"] .studio-theme-switch button.active {
   flex-wrap: wrap;
   gap: 20px;
   color: var(--studio-muted);
-  font-size: 12px;
+  font-size: calc(12px * var(--ui-font-scale, 1.12));
 }
 
 .dashboard-status-line span {
@@ -708,7 +708,7 @@ html[data-theme="light"] .studio-theme-switch button.active {
   display: inline-flex;
   align-items: center;
   gap: 7px;
-  font-size: 11px;
+  font-size: calc(11px * var(--ui-font-scale, 1.12));
   backdrop-filter: blur(10px);
 }
 
@@ -723,13 +723,13 @@ html[data-theme="light"] .studio-theme-switch button.active {
 
 .dashboard-art-caption span {
   color: rgba(255, 255, 255, 0.65);
-  font-size: 9px;
+  font-size: calc(9px * var(--ui-font-scale, 1.12));
   font-weight: 750;
   letter-spacing: 0.14em;
 }
 
 .dashboard-art-caption strong {
-  font-size: 15px;
+  font-size: calc(15px * var(--ui-font-scale, 1.12));
   font-weight: 680;
 }
 
@@ -824,7 +824,7 @@ html[data-theme="light"] .studio-theme-switch button.active {
 
 .workspace-card p {
   color: rgba(255, 255, 255, 0.68);
-  font-size: 14px;
+  font-size: calc(14px * var(--ui-font-scale, 1.12));
   line-height: 1.72;
 }
 
@@ -918,12 +918,12 @@ html[data-theme="light"] .studio-theme-switch button.active {
 
 .agent-entry-card h3 {
   color: #f7f3ea;
-  font-size: 20px;
+  font-size: calc(20px * var(--ui-font-scale, 1.12));
 }
 
 .agent-entry-card p {
   color: #a4a69c;
-  font-size: 13px;
+  font-size: calc(13px * var(--ui-font-scale, 1.12));
 }
 
 .agent-entry-arrow {
@@ -938,7 +938,7 @@ html[data-theme="light"] .studio-theme-switch button.active {
 
 .capability-map-head {
   color: var(--studio-ink);
-  font-size: 13px;
+  font-size: calc(13px * var(--ui-font-scale, 1.12));
 }
 
 .capability-map-head svg {
@@ -956,12 +956,12 @@ html[data-theme="light"] .studio-theme-switch button.active {
   border-radius: 8px;
   background: var(--studio-surface-raised);
   color: var(--studio-body);
-  font-size: 12px;
+  font-size: calc(12px * var(--ui-font-scale, 1.12));
 }
 
 .capability-map > p {
   color: var(--studio-muted);
-  font-size: 12px;
+  font-size: calc(12px * var(--ui-font-scale, 1.12));
 }
 
 .capability-map > p svg {
@@ -1022,7 +1022,7 @@ html[data-theme="light"] .studio-theme-switch button.active {
   max-width: 680px;
   margin: 0 0 29px;
   color: var(--studio-body);
-  font-size: 15px;
+  font-size: calc(15px * var(--ui-font-scale, 1.12));
   line-height: 1.75;
 }
 
@@ -1043,7 +1043,7 @@ html[data-theme="light"] .studio-theme-switch button.active {
   min-height: 158px;
   padding: 27px 30px 12px;
   color: var(--studio-ink);
-  font-size: 17px;
+  font-size: calc(17px * var(--ui-font-scale, 1.12));
   line-height: 1.68;
 }
 
@@ -1136,12 +1136,12 @@ html[data-theme="light"] .studio-theme-switch button.active {
 
 .quick-actions strong {
   color: var(--studio-ink);
-  font-size: 14px;
+  font-size: calc(14px * var(--ui-font-scale, 1.12));
 }
 
 .quick-actions small {
   color: var(--studio-muted);
-  font-size: 11px;
+  font-size: calc(11px * var(--ui-font-scale, 1.12));
 }
 
 .discover {
@@ -1194,13 +1194,13 @@ html[data-theme="light"] .studio-theme-switch button.active {
 }
 
 .discover-intro > span {
-  font-size: 16px;
+  font-size: calc(16px * var(--ui-font-scale, 1.12));
   font-weight: 720;
 }
 
 .discover-intro > small {
   color: var(--studio-muted);
-  font-size: 11px;
+  font-size: calc(11px * var(--ui-font-scale, 1.12));
 }
 
 .gallery {
@@ -1229,12 +1229,12 @@ html[data-theme="light"] .studio-theme-switch button.active {
 
 .gallery-label strong {
   color: var(--studio-ink);
-  font-size: 14px;
+  font-size: calc(14px * var(--ui-font-scale, 1.12));
 }
 
 .gallery-label small {
   color: var(--studio-muted);
-  font-size: 11px;
+  font-size: calc(11px * var(--ui-font-scale, 1.12));
 }
 
 .chat-workspace,
@@ -1339,14 +1339,14 @@ html[data-theme="light"] .studio-theme-switch button.active {
 
 .panel-heading strong {
   color: var(--studio-ink);
-  font-size: 13px;
+  font-size: calc(13px * var(--ui-font-scale, 1.12));
 }
 
 .panel-caption,
 .mini-badge,
 .queue-count {
   color: var(--studio-muted);
-  font-size: 11px;
+  font-size: calc(11px * var(--ui-font-scale, 1.12));
 }
 
 .mini-badge {
@@ -1386,7 +1386,7 @@ html[data-theme="light"] .studio-theme-switch button.active {
 .workbench-field {
   margin: 16px;
   color: var(--studio-body);
-  font-size: 12px;
+  font-size: calc(12px * var(--ui-font-scale, 1.12));
 }
 
 .workbench-field textarea,
@@ -2060,14 +2060,14 @@ html[data-theme="dark"] .model-card:hover {
 
   .studio-mobile-brand strong {
     color: var(--studio-ink);
-    font-size: 14px;
+    font-size: calc(14px * var(--ui-font-scale, 1.12));
     line-height: 1.2;
   }
 
   .studio-mobile-brand small {
     overflow: hidden;
     color: var(--studio-muted);
-    font-size: 10px;
+    font-size: calc(10px * var(--ui-font-scale, 1.12));
     line-height: 1.2;
     text-overflow: ellipsis;
     white-space: nowrap;
@@ -2084,7 +2084,7 @@ html[data-theme="dark"] .model-card:hover {
     display: inline-flex;
     align-items: center;
     gap: 6px;
-    font-size: 10px;
+    font-size: calc(10px * var(--ui-font-scale, 1.12));
   }
 
   .studio-mobile-health i {
@@ -2108,7 +2108,7 @@ html[data-theme="dark"] .model-card:hover {
     display: inline-flex;
     align-items: center;
     gap: 5px;
-    font-size: 11px;
+    font-size: calc(11px * var(--ui-font-scale, 1.12));
     font-weight: 700;
   }
 
@@ -2157,7 +2157,7 @@ html[data-theme="dark"] .model-card:hover {
     justify-content: center !important;
     gap: 4px !important;
     color: #9a9d93 !important;
-    font-size: 10px !important;
+    font-size: calc(10px * var(--ui-font-scale, 1.12)) !important;
     line-height: 1.1 !important;
     white-space: nowrap !important;
   }
@@ -2204,7 +2204,7 @@ html[data-theme="dark"] .model-card:hover {
     align-items: center !important;
     justify-content: center !important;
     gap: 4px !important;
-    font-size: 10px !important;
+    font-size: calc(10px * var(--ui-font-scale, 1.12)) !important;
     line-height: 1.1 !important;
   }
 
@@ -2347,7 +2347,7 @@ html[data-theme="dark"] .model-card:hover {
 
   .page-heading p,
   .drama-studio-heading p {
-    font-size: 14px;
+    font-size: calc(14px * var(--ui-font-scale, 1.12));
   }
 
   .heading-status {
@@ -2368,7 +2368,7 @@ html[data-theme="dark"] .model-card:hover {
 
   .dashboard-hero-copy > p,
   .creation-intro > p {
-    font-size: 14px;
+    font-size: calc(14px * var(--ui-font-scale, 1.12));
   }
 
   .dashboard-hero-actions {
@@ -2418,7 +2418,7 @@ html[data-theme="dark"] .model-card:hover {
   .composer.studio textarea {
     min-height: 142px;
     padding: 20px 18px 8px;
-    font-size: 16px;
+    font-size: calc(16px * var(--ui-font-scale, 1.12));
   }
 
   .composer-footer {
@@ -2521,7 +2521,7 @@ html[data-theme="dark"] .model-card:hover {
   }
 
   .workspace-card-tags span {
-    font-size: 10px;
+    font-size: calc(10px * var(--ui-font-scale, 1.12));
   }
 
   .workspace-card-footer {

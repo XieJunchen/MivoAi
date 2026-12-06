@@ -11,6 +11,7 @@ from app.modules.workflows.domain import (
     ComfyWorkflowRecord,
     ConvertedWorkflow,
     WorkflowTemplate,
+    workflow_fingerprint,
 )
 
 
@@ -19,6 +20,84 @@ class ComfyWorkflowRepository:
 
     def __init__(self, database: Database) -> None:
         self._database = database
+
+    def repair_minimax_image_sampling(self) -> int:
+        """Repair the known seed-widget offset in the shipped reference workflow."""
+
+        changed = 0
+        with self._database.transaction() as connection:
+            rows = connection.execute(
+                """
+                SELECT w.id, w.model_id, w.api_graph_json,
+                       w.input_catalog_json, w.parameter_schema_json, m.config_json
+                FROM comfy_workflows w JOIN models m ON m.id = w.model_id
+                WHERE w.source_filename = 'mivo_std_minimax_h3_image_multiref.json'
+                """
+            ).fetchall()
+            for row in rows:
+                graph = json.loads(row["api_graph_json"])
+                catalog = json.loads(row["input_catalog_json"] or "[]")
+                schema = json.loads(row["parameter_schema_json"] or "[]")
+                config = json.loads(row["config_json"] or "{}")
+                sampler = graph.get("23:7", {})
+                inputs = sampler.get("inputs", {})
+                corrupt_cfg = next(
+                    (
+                        item for item in catalog
+                        if item.get("nodeId") == "23:7"
+                        and item.get("field") == "cfg"
+                        and item.get("default") == "euler"
+                    ),
+                    None,
+                )
+                customized_cfg = any(
+                    binding.get("nodeId") == "23:7" and binding.get("field") == "cfg"
+                    for parameter in schema
+                    for binding in parameter.get("bindings", [])
+                )
+                if (
+                    corrupt_cfg is None
+                    or customized_cfg
+                    or sampler.get("class_type") != "KSampler"
+                    or inputs.get("cfg") != 8
+                    or inputs.get("steps") != 6
+                    or inputs.get("sampler_name") != "euler"
+                    or inputs.get("scheduler") != "simple"
+                    or config.get("apiGraph") != graph
+                ):
+                    continue
+                inputs["cfg"] = 1
+                corrupt_cfg["default"] = 1
+                for item in catalog:
+                    if (
+                        item.get("nodeId") == "23:7"
+                        and item.get("field") == "sampler_name"
+                        and item.get("default") == "simple"
+                    ):
+                        item["default"] = "euler"
+                config["apiGraph"] = graph
+                connection.execute(
+                    """
+                    UPDATE comfy_workflows
+                    SET api_graph_json = ?, input_catalog_json = ?,
+                        updated_at = CURRENT_TIMESTAMP
+                    WHERE id = ?
+                    """,
+                    (
+                        json.dumps(graph, ensure_ascii=False),
+                        json.dumps(catalog, ensure_ascii=False),
+                        row["id"],
+                    ),
+                )
+                connection.execute(
+                    """
+                    UPDATE models SET config_json = ?, updated_at = CURRENT_TIMESTAMP
+                    WHERE id = ?
+                    """,
+                    (json.dumps(config, ensure_ascii=False), row["model_id"]),
+                )
+                changed += 1
+        return changed
 
     def normalize_standard_capabilities(self) -> int:
         """Backfill semantic capabilities for imported deterministic utilities."""
@@ -192,7 +271,7 @@ class ComfyWorkflowRepository:
     def install_template(self, template: WorkflowTemplate) -> bool:
         existing = self.get_by_source_filename(template.source_filename)
         if existing:
-            return False
+            return self._upgrade_known_template(template)
         workflow_id = f"builtin-{template.slug}"
         model_id = f"template-{template.slug}"
         with self._database.transaction() as connection:
@@ -270,6 +349,69 @@ class ComfyWorkflowRepository:
             )
         return True
 
+    def _upgrade_known_template(self, template: WorkflowTemplate) -> bool:
+        """Replace only exact shipped snapshots and retain IDs and model settings."""
+
+        if not template.replaces_fingerprints:
+            return False
+        with self._database.transaction() as connection:
+            row = connection.execute(
+                "SELECT * FROM comfy_workflows WHERE source_filename = ?",
+                (template.source_filename,),
+            ).fetchone()
+            record = _record(row)
+            if not record:
+                return False
+            definition = {
+                "apiGraph": record.api_graph, "bindings": record.bindings,
+                "parameters": record.parameter_schema, "inputCatalog": record.input_catalog,
+                "topology": record.topology, "outputNodeId": record.output_node_id,
+            }
+            if workflow_fingerprint(definition) not in template.replaces_fingerprints:
+                return False
+            model = connection.execute(
+                "SELECT config_json FROM models WHERE id = ?", (record.model_id,),
+            ).fetchone()
+            config = json.loads(model["config_json"] or "{}") if model else {}
+            if any(config.get(key) != definition[key] for key in (
+                "apiGraph", "bindings", "parameters", "outputNodeId",
+            )):
+                return False
+            config.update({
+                "apiGraph": template.api_graph, "bindings": template.bindings,
+                "parameters": list(template.parameter_schema),
+                "outputNodeId": template.output_node_id,
+                "templateSlug": template.slug, "templateVersion": template.version,
+            })
+            connection.execute(
+                """
+                UPDATE comfy_workflows
+                SET api_graph_json = ?, bindings_json = ?, parameter_schema_json = ?,
+                    input_catalog_json = ?, topology_json = ?, output_node_id = ?,
+                    status = 'untested', test_asset_id = NULL, last_tested_at = NULL,
+                    test_message = '工作流模板已升级，请重新测试',
+                    updated_at = CURRENT_TIMESTAMP
+                WHERE id = ?
+                """,
+                (
+                    json.dumps(template.api_graph, ensure_ascii=False),
+                    json.dumps(template.bindings, ensure_ascii=False),
+                    json.dumps(list(template.parameter_schema), ensure_ascii=False),
+                    json.dumps(list(template.input_catalog), ensure_ascii=False),
+                    json.dumps(template.topology, ensure_ascii=False), template.output_node_id,
+                    record.id,
+                ),
+            )
+            connection.execute(
+                """
+                UPDATE models SET config_json = ?, enabled = 0,
+                    integration_status = 'testing', updated_at = CURRENT_TIMESTAMP
+                WHERE id = ?
+                """,
+                (json.dumps(config, ensure_ascii=False), record.model_id),
+            )
+        return True
+
     def set_enabled(self, workflow_id: str, enabled: bool) -> None:
         with self._database.transaction() as connection:
             row = connection.execute(
@@ -328,7 +470,28 @@ class ComfyWorkflowRepository:
                 SET enabled = ?, integration_status = ?, updated_at = CURRENT_TIMESTAMP
                 WHERE id = ?
                 """,
-                (int(success), "ready" if success else "failed", row["model_id"]),
+                (0, "ready" if success else "failed", row["model_id"]),
+            )
+            if success:
+                connection.execute(
+                    "UPDATE comfy_workflows SET status = 'tested' WHERE id = ?",
+                    (workflow_id,),
+                )
+
+    def save_test_inputs(
+        self, workflow_id: str, *, prompt: str, asset_ids: list[str]
+    ) -> None:
+        """Keep the last test setup so refreshes and retries use the same inputs."""
+
+        with self._database.transaction() as connection:
+            connection.execute(
+                """
+                UPDATE comfy_workflows
+                SET test_prompt = ?, test_asset_ids_json = ?,
+                    updated_at = CURRENT_TIMESTAMP
+                WHERE id = ?
+                """,
+                (prompt, json.dumps(asset_ids), workflow_id),
             )
 
     def update_parameters(
@@ -460,4 +623,6 @@ def _record(row) -> ComfyWorkflowRecord | None:
         model_id=row["model_id"],
         test_asset_id=row["test_asset_id"],
         test_message=row["test_message"],
+        test_prompt=row["test_prompt"] or "",
+        test_asset_ids=json.loads(row["test_asset_ids_json"] or "[]"),
     )

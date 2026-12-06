@@ -1,8 +1,4 @@
-"""Build Zaojing standard MiniMax H3 ComfyUI workflow files.
-
-The source workflows are ComfyUI-native exports. This script derives stable
-variants with fixed reference roles while leaving the original files untouched.
-"""
+"""Build standard ComfyUI files, using canonical graphs for image generation."""
 
 from __future__ import annotations
 
@@ -14,7 +10,9 @@ import uuid
 from pathlib import Path
 from typing import Any
 
-from app.contexts.workflows.converter import _flatten_subgraphs
+import httpx
+from app.modules.workflows.converter import _flatten_subgraphs
+from build_image_workflows import build_image_workflows
 
 STANDARD_METADATA = {
     "family": "minimax_h3",
@@ -25,6 +23,9 @@ STANDARD_METADATA = {
 
 def main() -> None:
     parser = argparse.ArgumentParser()
+    parser.add_argument("--images-only", action="store_true")
+    parser.add_argument("--comfyui-url", default="http://127.0.0.1:8000")
+    parser.add_argument("--object-info", type=Path)
     parser.add_argument(
         "--workflow-dir",
         type=Path,
@@ -40,19 +41,27 @@ def main() -> None:
     if not directory.is_dir():
         raise SystemExit(f"ComfyUI workflow directory not found: {directory}")
 
-    t2i = _read(directory / "image_minimax_h3_image_t2i.json")
+    if args.object_info:
+        info = _read(args.object_info)
+    else:
+        with httpx.Client(trust_env=False, timeout=30) as client:
+            response = client.get(f"{args.comfyui_url.rstrip('/')}/object_info")
+            response.raise_for_status()
+            info = response.json()
+    images = build_image_workflows(info)
+    for filename, workflow in images.items():
+        target = directory / filename
+        target.write_text(
+            json.dumps(workflow, ensure_ascii=False, indent=2) + "\n",
+            encoding="utf-8",
+        )
+        print(target)
+    if args.images_only:
+        return
     flf2v = _read(directory / "MiniMax首尾帧视频生成.json")
     ref2v = _read(directory / "video_minimax_h3_r2v.json")
 
     outputs = {
-        "mivo_std_minimax_h3_image_t2i.json": _prepare(
-            t2i,
-            slug="minimax_h3_image_t2i",
-            title="MiniMax H3 文生图",
-            use_case="Agent 文生图、短剧角色/场景/道具资产生成",
-            reference_roles=[],
-        ),
-        "mivo_std_minimax_h3_image_multiref.json": _build_image_multiref(t2i),
         "mivo_std_minimax_h3_video_t2v.json": _build_video_t2v(flf2v),
         "mivo_std_minimax_h3_video_multiref.json": _build_video_multiref(ref2v),
         "mivo_std_minimax_h3_video_flf2v.json": _prepare(
@@ -89,65 +98,6 @@ def main() -> None:
             encoding="utf-8",
         )
         print(target)
-
-
-def _build_image_multiref(source: dict[str, Any]) -> dict[str, Any]:
-    return _build_image_variant(
-        source,
-        capacity=10,
-        slug="minimax_h3_image_multiref",
-        title="MiniMax H3 多图参考生图",
-        use_case="1–10 张参考图：单图编辑、多图融合、角色与场景一致性",
-    )
-
-
-def _build_image_variant(
-    source: dict[str, Any],
-    *,
-    capacity: int,
-    slug: str,
-    title: str,
-    use_case: str,
-) -> dict[str, Any]:
-    workflow = _flattened(source)
-    conditioning = _find_node(workflow, "MiniMaxH3ImageConditioning")
-    _remove_unused_generated_inputs(conditioning, "images.")
-    next_id = _next_node_id(workflow)
-    next_link = _next_link_id(workflow)
-    for index in range(capacity):
-        image_id = next_id + index
-        link_id = next_link + index
-        _add_load_image(
-            workflow,
-            node_id=image_id,
-            target_id=str(conditioning["id"]),
-            target_field=f"images.image_{index}",
-            link_id=link_id,
-            filename=f"reference_{index + 1}.png",
-            position=[-1900, 4100 + index * 360],
-        )
-    return _prepare(
-        workflow,
-        slug=slug,
-        title=title,
-        use_case=use_case,
-        reference_roles=[
-            role
-            for role in (
-                "character",
-                "secondary_character",
-                "costume_or_prop",
-                "scene_or_style",
-                "style_reference",
-                "composition_reference",
-                "additional_prop",
-                "additional_reference",
-                "additional_reference_2",
-                "additional_reference_3",
-            )
-        ][:capacity],
-        flattened=True,
-    )
 
 
 def _build_video_t2v(source: dict[str, Any]) -> dict[str, Any]:

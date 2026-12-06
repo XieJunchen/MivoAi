@@ -35,6 +35,8 @@ _TEXT_NODES = {
     "CLIPTextEncodePixArtAlpha",
     "TextEncodeQwenImageEdit",
     "TextEncodeQwenImageEditPlus",
+    "TextEncodeQwenImage21",
+    "MiniMaxH3ImageConditioning",
     "TextEncodeZImageOmni",
     "WanVideoTextEncode",
 }
@@ -47,6 +49,7 @@ _SAMPLER_NODES = {
 }
 _OUTPUT_NODES = {
     "SaveImage",
+    "SaveImageAdvanced",
     "SaveAnimatedWEBP",
     "SaveVideo",
     "SaveWEBM",
@@ -64,7 +67,7 @@ _VIDEO_OUTPUT_PRIORITY = (
     "VHS_VideoCombine",
     "CreateVideo",
 )
-_IMAGE_OUTPUT_PRIORITY = ("SaveImage", "SaveAnimatedWEBP")
+_IMAGE_OUTPUT_PRIORITY = ("SaveImage", "SaveImageAdvanced", "SaveAnimatedWEBP")
 _AUDIO_OUTPUT_PRIORITY = ("SaveAudio", "SaveAudioMP3", "SaveAudioOpus")
 _TEXT_OUTPUT_PRIORITY = ("SaveText", "SaveText|pysssss")
 _UI_PSEUDO_INPUT_TYPES = {
@@ -181,6 +184,8 @@ def convert_ui_workflow(
                         widget_index += 1
                 continue
             if input_spec.get("widget") is None:
+                if name in named_widgets:
+                    inputs[name] = named_widgets[name]
                 continue
             if isinstance(named_widgets, dict) and name in named_widgets:
                 named_value = named_widgets[name]
@@ -273,6 +278,14 @@ def convert_ui_workflow(
         bindings,
         object_info=object_info,
     )
+    declared_parameters = (
+        (source_workflow.get("extra") or {}).get("zaojing") or {}
+    ).get("parameters")
+    if declared_parameters is not None:
+        if not isinstance(declared_parameters, list):
+            raise ProviderConfigurationError("工作流参数声明必须是数组")
+        validate_parameter_schema(api_graph, declared_parameters)
+        parameter_schema = deepcopy(declared_parameters)
     input_catalog = _build_first_layer_input_catalog(
         source_workflow,
         api_graph,
@@ -776,20 +789,27 @@ def _set_node_widget_value(
         raise ProviderConfigurationError("子图输入槽超出了目标节点输入范围")
     target = input_specs[target_slot]
     widget = target.get("widget")
-    if not isinstance(widget, dict):
-        raise ProviderConfigurationError(
-            f"子图输入 {target.get('name')} 不是可配置控件"
-        )
     target["link"] = None
-    widget_index = sum(
-        1
-        for input_spec in input_specs[:target_slot]
-        if isinstance(input_spec, dict) and input_spec.get("widget") is not None
-    )
+    if not isinstance(widget, dict):
+        if value is not None:
+            node.setdefault("widgets_values_named", {})[target["name"]] = value
+        return
     widgets = node.get("widgets_values")
     if not isinstance(widgets, list):
         widgets = []
         node["widgets_values"] = widgets
+    widget_index = 0
+    for input_spec in input_specs[:target_slot]:
+        if not isinstance(input_spec, dict) or input_spec.get("widget") is None:
+            continue
+        widget_index += 1
+        # ComfyUI serializes the seed's control mode as an extra widget value.
+        if (
+            input_spec.get("name") in {"seed", "noise_seed"}
+            and widget_index < len(widgets)
+            and widgets[widget_index] in _CONTROL_VALUES
+        ):
+            widget_index += 1
     while len(widgets) <= widget_index:
         widgets.append(None)
     widgets[widget_index] = value
@@ -1217,6 +1237,14 @@ def _build_parameter_schema(
                 node_info,
                 "aspect_ratio",
             )
+            resolution_definition = _input_definition(node_info, "megapixels")
+            resolution_limits = (
+                resolution_definition[1]
+                if isinstance(resolution_definition, list)
+                and len(resolution_definition) > 1
+                and isinstance(resolution_definition[1], dict)
+                else {}
+            )
             add_scalar(
                 "aspectRatio",
                 "画面比例",
@@ -1231,8 +1259,8 @@ def _build_parameter_schema(
                 "number",
                 {"nodeId": node_id, "field": "megapixels"},
                 required=True,
-                minimum=0.1,
-                maximum=64,
+                minimum=resolution_limits.get("min", 0.1),
+                maximum=resolution_limits.get("max", 16),
             )
 
     asset_groups: dict[str, list[dict[str, Any]]] = {}
@@ -1263,7 +1291,9 @@ def _build_parameter_schema(
             for node in api_graph.values()
         )
         image_reference_workflow = any(
-            str(node.get("class_type") or "") == "MiniMaxH3ImageConditioning"
+            str(node.get("class_type") or "") in {
+                "MiniMaxH3ImageConditioning", "TextEncodeQwenImage21",
+            }
             for node in api_graph.values()
         )
         parameters.append(
@@ -1295,6 +1325,21 @@ def _remove_nodes_and_links(
 
     if not node_ids:
         return
+    # Reference preprocessing nodes cannot execute after their image was removed.
+    pending = set(node_ids)
+    while pending:
+        dependents = {
+            node_id
+            for node_id, node in api_graph.items()
+            if node_id not in node_ids
+            and node.get("class_type") in {
+                "ImageScale", "ImageScaleToTotalPixels", "ResizeAndPadImage",
+            }
+            and _is_link((node.get("inputs") or {}).get("image"))
+            and str(node["inputs"]["image"][0]) in pending
+        }
+        node_ids.update(dependents)
+        pending = dependents
     for node_id in node_ids:
         api_graph.pop(node_id, None)
     for node in api_graph.values():
@@ -1449,9 +1494,17 @@ def _input_options(definition: object) -> list[object]:
     if not isinstance(definition, list) or not definition:
         return []
     raw_type = definition[0]
-    if not isinstance(raw_type, list):
-        return []
-    return [option for option in raw_type if isinstance(option, (str, int, float))]
+    options = raw_type if isinstance(raw_type, list) else (
+        definition[1].get("options", [])
+        if len(definition) > 1 and isinstance(definition[1], dict)
+        else []
+    )
+    return [
+        option.get("key") if isinstance(option, dict) else option
+        for option in options
+        if isinstance(option, (str, int, float))
+        or isinstance(option, dict) and isinstance(option.get("key"), str)
+    ]
 
 
 def _asset_type_for_input(class_type: str, field: str) -> str | None:
@@ -1540,7 +1593,13 @@ def _infer_bindings(
     positive = _find_sampler_text_node(api_graph, "positive", object_info)
     negative = _find_sampler_text_node(api_graph, "negative", object_info)
     size_binding = _find_size_binding(api_graph)
-    seed_binding = _find_field(api_graph, {"seed", "noise_seed"})
+    samplers = {
+        node_id: node for node_id, node in api_graph.items()
+        if node.get("class_type") in _SAMPLER_NODES
+    }
+    seed_binding = _find_field(samplers, {"seed", "noise_seed"}) or _find_field(
+        api_graph, {"seed", "noise_seed"}
+    )
     count_binding = _find_field(api_graph, {"batch_size"})
     length_binding = _find_field(api_graph, {"length"})
     fps_binding = _find_field(api_graph, {"fps"})
@@ -1827,13 +1886,10 @@ def _input_value_matches(value: object, definition: object) -> bool:
     if not isinstance(definition, list) or not definition:
         return True
     input_type = definition[0]
-    options = definition[1].get("options") if (
-        len(definition) > 1 and isinstance(definition[1], dict)
-    ) else None
+    options = _input_options(definition)
     if isinstance(input_type, list):
-        options = input_type
         input_type = "COMBO"
-    if isinstance(options, list) and value not in options:
+    if options and value not in options:
         return False
     if input_type == "INT":
         return isinstance(value, int) and not isinstance(value, bool)

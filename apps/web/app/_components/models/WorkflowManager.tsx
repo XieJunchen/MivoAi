@@ -59,7 +59,7 @@ type Draft = {
 };
 
 const filters = [
-  { id: "standard", label: "标准能力" },
+  { id: "standard", label: "标准工作流" },
   { id: "all", label: "全部" },
   { id: "available", label: "未导入" },
   { id: "imported", label: "已导入" },
@@ -126,6 +126,8 @@ const testAssetTypeConfig = {
   audio: { label: "测试参考音频", noun: "音频", accept: "audio/*" },
   file: { label: "测试参考文件", noun: "文件", accept: "*/*" },
 } as const;
+const defaultTestPrompt =
+  "A cinematic scene with soft natural lighting, highly detailed";
 
 const utilityWorkflowSpecs = [
   {
@@ -176,9 +178,8 @@ export function WorkflowManager({ onModelsChanged }: WorkflowManagerProps) {
   const [drafts, setDrafts] = useState<Record<string, Draft>>({});
   const [busyFile, setBusyFile] = useState<string | null>(null);
   const [testingId, setTestingId] = useState<string | null>(null);
-  const [testPrompt, setTestPrompt] = useState(
-    "A cinematic scene with soft natural lighting, highly detailed",
-  );
+  const [setupWorkflowId, setSetupWorkflowId] = useState<string | null>(null);
+  const [testPrompts, setTestPrompts] = useState<Record<string, string>>({});
   const [results, setResults] = useState<Record<string, ImportedWorkflow>>({});
   const [rowErrors, setRowErrors] = useState<Record<string, string>>({});
   const [editingId, setEditingId] = useState<string | null>(null);
@@ -205,6 +206,24 @@ export function WorkflowManager({ onModelsChanged }: WorkflowManagerProps) {
     try {
       const catalog = await loadWorkflowCatalog();
       setItems(catalog.workflows);
+      setTestPrompts((current) => {
+        const next = { ...current };
+        for (const item of catalog.workflows) {
+          if (item.workflowId && next[item.workflowId] === undefined) {
+            next[item.workflowId] = item.testPrompt || defaultTestPrompt;
+          }
+        }
+        return next;
+      });
+      setTestAssetIds((current) => {
+        const next = { ...current };
+        for (const item of catalog.workflows) {
+          if (item.workflowId && next[item.workflowId] === undefined) {
+            next[item.workflowId] = item.testAssetIds ?? [];
+          }
+        }
+        return next;
+      });
       if (!catalog.available) setCatalogError(catalog.error || "ComfyUI 不可用");
       setDrafts((current) => {
         const next = { ...current };
@@ -262,12 +281,32 @@ export function WorkflowManager({ onModelsChanged }: WorkflowManagerProps) {
     return () => window.cancelAnimationFrame(frame);
   }, [editingId]);
 
+  useEffect(() => {
+    if (!setupWorkflowId) return;
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    const closeOnEscape = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setSetupWorkflowId(null);
+    };
+    window.addEventListener("keydown", closeOnEscape);
+    const frame = window.requestAnimationFrame(() => {
+      document
+        .getElementById(`workflow-row-${setupWorkflowId}`)
+        ?.scrollIntoView({ behavior: "smooth", block: "center" });
+    });
+    return () => {
+      document.body.style.overflow = previousOverflow;
+      window.removeEventListener("keydown", closeOnEscape);
+      window.cancelAnimationFrame(frame);
+    };
+  }, [setupWorkflowId]);
+
   const visibleItems = useMemo(() => {
     const query = search.trim().toLowerCase();
     return items.filter((item) => {
       if (
         filter === "standard" &&
-        !standardWorkflowSpecs.some((spec) =>
+        ![...standardWorkflowSpecs, ...utilityWorkflowSpecs].some((spec) =>
           spec.filenames.includes(item.filename),
         )
       ) {
@@ -278,33 +317,6 @@ export function WorkflowManager({ onModelsChanged }: WorkflowManagerProps) {
       return !query || item.filename.toLowerCase().includes(query);
     });
   }, [filter, items, search]);
-
-  const standardItems = useMemo(
-    () =>
-      standardWorkflowSpecs.map((spec) => ({
-        spec,
-        item:
-          spec.filenames
-            .map((filename) =>
-              items.find((item) => item.filename === filename),
-            )
-            .find(Boolean) ?? null,
-      })),
-    [items],
-  );
-  const utilityItems = useMemo(
-    () =>
-      utilityWorkflowSpecs.map((spec) => ({
-        spec,
-        item:
-          spec.filenames
-            .map((filename) =>
-              items.find((item) => item.filename === filename),
-            )
-            .find(Boolean) ?? null,
-      })),
-    [items],
-  );
 
   const editingItem = useMemo(
     () =>
@@ -449,7 +461,7 @@ export function WorkflowManager({ onModelsChanged }: WorkflowManagerProps) {
     try {
       const result = await testWorkflow(
         item.workflowId,
-        testPrompt,
+        testPrompts[item.workflowId] ?? defaultTestPrompt,
         selectedAssets,
       );
       setResults((current) => ({ ...current, [item.filename]: result }));
@@ -469,7 +481,7 @@ export function WorkflowManager({ onModelsChanged }: WorkflowManagerProps) {
     if (!item.workflowId) return;
     setBusyFile(item.filename);
     try {
-      const enabled = item.status === "disabled";
+      const enabled = item.status !== "ready";
       await setWorkflowEnabled(item.workflowId, enabled);
       await refresh();
       await onModelsChanged();
@@ -508,6 +520,7 @@ export function WorkflowManager({ onModelsChanged }: WorkflowManagerProps) {
 
   async function editParameters(item: WorkflowCatalogItem) {
     if (!item.workflowId) return;
+    setSetupWorkflowId(null);
     setEditingId(item.workflowId);
     setInputSearch("");
     setLoadingInputsId(item.workflowId);
@@ -820,118 +833,15 @@ export function WorkflowManager({ onModelsChanged }: WorkflowManagerProps) {
         </div>
       </div>
 
-      <div className="workflow-standard-section">
-        <div className="workflow-standard-head">
-          <div>
-            <span className="eyebrow">推荐入口</span>
-            <h3>{standardWorkflowSpecs.length} 种标准创作能力</h3>
-            <p>先选任务类型，再进入参数和参考素材配置。</p>
-          </div>
-          <span>
-            {loading
-              ? "正在扫描"
-              : `${standardItems.filter(({ item }) => item?.imported).length} / ${standardWorkflowSpecs.length} 已导入`}
-          </span>
+      <div className="workflow-catalog-overview">
+        <div>
+          <h3>工作流</h3>
+          <p>导入 ComfyUI 工作流，配置参数并通过测试后启用。</p>
         </div>
-        <div className="workflow-standard-grid">
-          {standardItems.map(({ spec, item }) => {
-            const Icon =
-              spec.capability === "video_generation" ||
-              spec.capability === "video_processing"
-                ? VideoIcon
-                : spec.capability === "audio_processing"
-                  ? Music2Icon
-                  : ImageIcon;
-            return (
-              <article
-                className={`workflow-standard-card ${
-                  item?.imported ? "ready" : ""
-                }`}
-                key={spec.title}
-              >
-                <div className="workflow-standard-card-top">
-                  <span className="workflow-standard-icon">
-                    <Icon size={18} />
-                  </span>
-                  <span className={`workflow-standard-status ${item?.status ?? ""}`}>
-                    {loading && !item
-                      ? "加载中"
-                      : item?.imported
-                      ? item.status === "ready"
-                        ? "已就绪"
-                        : item.status === "untested"
-                          ? "待测试"
-                          : item.status === "failed"
-                            ? "测试失败"
-                            : "已停用"
-                      : "未导入"}
-                  </span>
-                </div>
-                <h4>{spec.title}</h4>
-                <p>{spec.description}</p>
-                <div className="workflow-standard-meta">
-                  <span>{spec.references}</span>
-                  <span>
-                    {capabilityLabel(spec.capability)}
-                  </span>
-                </div>
-                {item?.imported ? (
-                  <div className="workflow-standard-actions">
-                    <button
-                      type="button"
-                      onClick={() => void editParameters(item)}
-                    >
-                      <Link2 size={13} />
-                      配置生成页
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setFilter("all");
-                        setSearch(item.filename);
-                      }}
-                    >
-                      管理
-                    </button>
-                  </div>
-                ) : (
-                  <button
-                    className="workflow-standard-import"
-                    type="button"
-                    disabled={!item || busyFile === item.filename}
-                    onClick={() => item && void importItem(item)}
-                  >
-                    {item && busyFile === item.filename ? (
-                      <LoaderCircle className="spin" size={14} />
-                    ) : (
-                      <Plus size={14} />
-                    )}
-                    {loading ? "扫描中…" : "导入标准模型"}
-                  </button>
-                )}
-              </article>
-            );
-          })}
-        </div>
-        <div className="workflow-utility-row">
-          <span>制作工具</span>
-          {utilityItems.map(({ spec, item }) => (
-            <button
-              key={spec.title}
-              type="button"
-              disabled={!item?.workflowId}
-              onClick={() => {
-                if (!item) return;
-                setFilter("all");
-                setSearch(item.filename);
-              }}
-            >
-              <strong>{spec.title}</strong>
-              <small>
-                {spec.description} · {item?.status === "ready" ? "可用" : "待测试"}
-              </small>
-            </button>
-          ))}
+        <div className="workflow-catalog-counts" aria-label="工作流数量">
+          <span><strong>{items.filter((item) => item.imported).length}</strong> 已导入</span>
+          <span><strong>{items.filter((item) => item.imported && item.status !== "ready").length}</strong> 需处理</span>
+          <span><strong>{items.filter((item) => !item.imported).length}</strong> 可导入</span>
         </div>
       </div>
 
@@ -957,25 +867,14 @@ export function WorkflowManager({ onModelsChanged }: WorkflowManagerProps) {
             placeholder="按工作流文件名搜索"
           />
         </label>
-        {filter !== "standard" && (
-          <label className="workflow-test-prompt">
-            <span>测试提示词</span>
-            <input
-              value={testPrompt}
-              onChange={(event) => setTestPrompt(event.target.value)}
-            />
-          </label>
-        )}
       </div>
 
-      {filter !== "standard" && (
-        <div className="workflow-table-head" aria-hidden="true">
-          <span>工作流文件</span>
-          <span>模型名称</span>
-          <span>类型</span>
-          <span>操作</span>
-        </div>
-      )}
+      <div className="workflow-table-head" aria-hidden="true">
+        <span>工作流</span>
+        <span>模型名称</span>
+        <span>能力</span>
+        <span>操作</span>
+      </div>
 
       {catalogError && (
         <div className="generation-error">
@@ -984,8 +883,7 @@ export function WorkflowManager({ onModelsChanged }: WorkflowManagerProps) {
         </div>
       )}
 
-      {filter !== "standard" && (
-      <div className="workflow-list">
+      <div className={`workflow-list${setupWorkflowId ? " is-onboarding" : ""}`}>
         {visibleItems.map((item) => {
           const draft = drafts[item.filename] ?? {
             name: item.name,
@@ -1004,7 +902,14 @@ export function WorkflowManager({ onModelsChanged }: WorkflowManagerProps) {
             ? testAssetIds[item.workflowId] ?? []
             : [];
           return (
-            <article className="workflow-row" key={item.filename}>
+            <article
+              className={`workflow-row${item.workflowId && setupWorkflowId === item.workflowId ? " is-selected" : ""}`}
+              id={item.workflowId ? `workflow-row-${item.workflowId}` : undefined}
+              role={setupWorkflowId === item.workflowId ? "dialog" : undefined}
+              aria-modal={setupWorkflowId === item.workflowId ? true : undefined}
+              aria-label={setupWorkflowId === item.workflowId ? `${item.name} 接入测试` : undefined}
+              key={item.filename}
+            >
               <div className="workflow-file">
                 <span className="workflow-file-icon">
                   <Workflow size={17} />
@@ -1013,8 +918,8 @@ export function WorkflowManager({ onModelsChanged }: WorkflowManagerProps) {
                   <strong>{item.filename}</strong>
                   <small>
                     {item.imported
-                      ? `已导入 · ${capabilityLabel(item.capability)}`
-                      : "本机 ComfyUI 工作流"}
+                      ? "已导入到本机工作台"
+                      : "可从本机 ComfyUI 导入"}
                   </small>
                 </div>
               </div>
@@ -1023,7 +928,6 @@ export function WorkflowManager({ onModelsChanged }: WorkflowManagerProps) {
                 <>
                   <div className="workflow-readonly-name">
                     <strong>{item.name}</strong>
-                    <span>{capabilityLabel(item.capability)}</span>
                   </div>
                   <span className="workflow-readonly-type">
                     {capabilityLabel(item.capability)}
@@ -1087,15 +991,14 @@ export function WorkflowManager({ onModelsChanged }: WorkflowManagerProps) {
                     <button
                       className="test-button"
                       type="button"
-                      disabled={testingId === item.workflowId}
-                      onClick={() => void runTest(item)}
+                      onClick={() =>
+                        setSetupWorkflowId((current) =>
+                          current === item.workflowId ? null : item.workflowId,
+                        )
+                      }
                     >
-                      {testingId === item.workflowId ? (
-                        <LoaderCircle className="spin" size={14} />
-                      ) : (
-                        <FlaskConical size={14} />
-                      )}
-                      测试
+                      <FlaskConical size={14} />
+                      {setupWorkflowId === item.workflowId ? "关闭" : "配置与测试"}
                     </button>
                     <button
                       type="button"
@@ -1107,24 +1010,22 @@ export function WorkflowManager({ onModelsChanged }: WorkflowManagerProps) {
                       ) : (
                         <Link2 size={14} />
                       )}
-                      配置生成页
+                      参数设置
                     </button>
-                    <button
-                      type="button"
-                      disabled={
-                        item.status === "untested" ||
-                        item.status === "failed"
-                      }
-                      onClick={() => void toggle(item)}
-                    >
-                      {item.status === "untested"
-                        ? "待测试"
-                        : item.status === "failed"
-                          ? "测试失败"
-                        : item.status === "disabled"
-                          ? "启用"
-                          : "停用"}
-                    </button>
+                    {item.status === "tested" ||
+                    item.status === "disabled" ||
+                    item.status === "ready" ? (
+                      <button
+                        type="button"
+                        onClick={() => void toggle(item)}
+                      >
+                        {item.status === "ready" ? "停用" : "启用"}
+                      </button>
+                    ) : (
+                      <span className={`workflow-status-pill is-${item.status}`}>
+                        {item.status === "failed" ? "测试失败" : "待测试"}
+                      </span>
+                    )}
                     <button
                       className="workflow-delete-button"
                       type="button"
@@ -1138,7 +1039,37 @@ export function WorkflowManager({ onModelsChanged }: WorkflowManagerProps) {
                 )}
               </div>
 
-              {item.workflowId &&
+              {item.workflowId && setupWorkflowId === item.workflowId && (
+                <section className="workflow-onboarding">
+                  <header className="workflow-onboarding-head">
+                    <div>
+                      <strong>工作流接入</strong>
+                      <span>参数设置 → 准备测试素材 → 运行测试 → 启用模型</span>
+                    </div>
+                    <span className={`workflow-onboarding-status is-${item.status}`}>
+                      {item.status === "ready" ? "已启用" : item.status === "tested" ? "测试通过 · 未启用" : item.status === "disabled" ? "已停用" : item.status === "failed" ? "测试失败" : "等待测试"}
+                    </span>
+                  </header>
+                  <label className="workflow-onboarding-prompt">
+                    <span>测试提示词</span>
+                    <textarea
+                      rows={3}
+                      value={testPrompts[item.workflowId] ?? defaultTestPrompt}
+                      onChange={(event) =>
+                        setTestPrompts((current) => ({
+                          ...current,
+                          [item.workflowId!]: event.target.value,
+                        }))
+                      }
+                    />
+                  </label>
+                  <p className="workflow-onboarding-step-label">
+                    {referenceParameters.length ? "测试素材 · 添加工作流需要的参考素材" : "无需准备参考素材"}
+                  </p>
+                </section>
+              )}
+
+              {setupWorkflowId === item.workflowId && item.workflowId &&
                 referenceParameters.map((referenceParameter) => {
                   const assetType =
                     referenceParameter.assetType ?? "image";
@@ -1152,7 +1083,7 @@ export function WorkflowManager({ onModelsChanged }: WorkflowManagerProps) {
                   );
                   return (
                     <div
-                      className="workflow-test-assets"
+                      className="workflow-test-assets workflow-onboarding-assets"
                       key={referenceParameter.key}
                     >
                       <div className="workflow-test-assets-head">
@@ -1260,10 +1191,32 @@ export function WorkflowManager({ onModelsChanged }: WorkflowManagerProps) {
                   );
                 })}
 
+              {setupWorkflowId === item.workflowId && item.workflowId && (
+                <div className="workflow-onboarding-footer">
+                  <span>运行测试并检查输出</span>
+                  <button
+                    className="test-button"
+                    type="button"
+                    disabled={testingId === item.workflowId}
+                    onClick={() => void runTest(item)}
+                  >
+                    {testingId === item.workflowId ? (
+                      <LoaderCircle className="spin" size={14} />
+                    ) : (
+                      <FlaskConical size={14} />
+                    )}
+                    {testingId === item.workflowId ? "测试运行中…" : "运行测试"}
+                  </button>
+                    {["tested", "ready", "disabled"].includes(item.status) && (
+                    <span>测试通过。确认参数配置后，再手动启用模型。</span>
+                  )}
+                </div>
+              )}
+
               {rowErrors[item.filename] && (
                 <p className="workflow-row-error">{rowErrors[item.filename]}</p>
               )}
-              {testAssetUrl && (
+              {setupWorkflowId === item.workflowId && testAssetUrl && (
                 <div className="workflow-test-result">
                   <CheckCircle2 size={15} />
                   <span>{result?.testMessage || item.testMessage || "测试通过"}</span>
@@ -1593,7 +1546,6 @@ export function WorkflowManager({ onModelsChanged }: WorkflowManagerProps) {
           );
         })}
       </div>
-      )}
 
       {editingItem && editingItem.workflowId && (
         <WorkflowConfigurator

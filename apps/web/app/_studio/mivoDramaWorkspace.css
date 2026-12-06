@@ -173,7 +173,7 @@ html[data-theme="light"] .drama-editor {
 .drama-save-status {
   padding-right: 4px;
   color: var(--editor-muted);
-  font-size: 11px;
+  font-size: calc(11px * var(--ui-font-scale, 1.12));
   white-space: nowrap;
 }
 
@@ -191,7 +191,7 @@ html[data-theme="light"] .drama-editor {
   padding: 9px 0 7px;
   border-radius: 7px;
   color: var(--editor-muted);
-  font-size: 10px;
+  font-size: calc(10px * var(--ui-font-scale, 1.12));
 }
 .drama-editor-rail :is(button, a) svg {
   color: var(--editor-text);
@@ -271,7 +271,7 @@ html[data-theme="light"] .drama-editor {
   background: #27272a;
   color: #eeeeef;
   box-shadow: 0 4px 12px #0008;
-  font-size: 11px;
+  font-size: calc(11px * var(--ui-font-scale, 1.12));
   white-space: nowrap;
 }
 .drama-edge-delete button:hover:not(:disabled) {
@@ -303,7 +303,7 @@ html[data-theme="light"] .drama-editor {
 }
 .drama-graph-node-title strong {
   overflow: hidden;
-  font-size: 13px;
+  font-size: calc(13px * var(--ui-font-scale, 1.12));
   font-weight: 600;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -400,7 +400,7 @@ html[data-theme="light"] .drama-editor {
   background: var(--editor-panel);
   color: var(--editor-blue);
 }
-.drama-display-add-content > strong { font-size: 12px; font-weight: 500; }
+.drama-display-add-content > strong { font-size: calc(12px * var(--ui-font-scale, 1.12)); font-weight: 500; }
 .drama-display-add-content:hover { color: var(--editor-text); }
 .drama-display-add-content:hover > span { border-color: var(--editor-blue); }
 .drama-editor .drama-display-add-content-button {
@@ -423,7 +423,7 @@ html[data-theme="light"] .drama-editor {
   padding: 0 8px;
   border-radius: 7px;
   color: var(--editor-text);
-  font-size: 10px;
+  font-size: calc(10px * var(--ui-font-scale, 1.12));
   opacity: 0;
   transition: opacity 120ms ease;
 }
@@ -465,10 +465,10 @@ html[data-theme="light"] .drama-editor {
 .drama-display-upload > svg,
 .drama-display-library-entry > svg { color: var(--editor-blue); }
 .drama-display-upload > strong,
-.drama-display-library-entry > strong { font-size: 13px; }
+.drama-display-library-entry > strong { font-size: calc(13px * var(--ui-font-scale, 1.12)); }
 .drama-display-upload > span,
 .drama-display-library-entry > span,
-.drama-display-library-filter { color: var(--editor-muted); font-size: 11px; }
+.drama-display-library-filter { color: var(--editor-muted); font-size: calc(11px * var(--ui-font-scale, 1.12)); }
 .drama-display-upload input { display: none; }
 .drama-display-content-modal .drama-library-toolbar { min-height: 54px; }
 .drama-display-text-entry { min-height: 0; padding: 20px; }
@@ -598,7 +598,7 @@ html[data-theme="light"] .drama-editor {
 .drama-canvas-context-menu > strong {
   padding: 4px 7px 6px;
   color: var(--editor-muted);
-  font-size: 11px;
+  font-size: calc(11px * var(--ui-font-scale, 1.12));
   font-weight: 600;
 }
 .drama-editor .drama-canvas-context-menu > button {
@@ -613,7 +613,7 @@ html[data-theme="light"] .drama-editor {
   color: var(--editor-text);
   cursor: pointer;
   text-align: left;
-  font-size: 12px;
+  font-size: calc(12px * var(--ui-font-scale, 1.12));
 }
 .drama-editor .drama-canvas-context-menu > button:hover:not(:disabled) {
   background: var(--editor-control);
@@ -628,7 +628,7 @@ html[data-theme="light"] .drama-editor {
 .drama-canvas-context-menu kbd {
   color: var(--editor-muted);
   font: inherit;
-  font-size: 10px;
+  font-size: calc(10px * var(--ui-font-scale, 1.12));
 }
 .drama-canvas-context-menu-divider {
   height: 1px;
@@ -643,7 +643,7 @@ html[data-theme="light"] .drama-editor {
   padding: 11px;
 }
 .drama-graph-panel > span {
-  font-size: 12px;
+  font-size: calc(12px * var(--ui-font-scale, 1.12));
   color: var(--editor-muted);
 }
 .drama-graph-panel ul {
@@ -722,7 +722,7 @@ html[data-theme="light"] .drama-editor {
   border: 1px solid var(--editor-border);
   border-radius: 4px;
   color: var(--editor-muted);
-  font-size: 10px;
+  font-size: calc(10px * var(--ui-font-scale, 1.12));
 }
 .drama-editor-agent > header span.connected {
   color: #9ee0bc;
@@ -759,7 +759,7 @@ html[data-theme="light"] .drama-editor {
 .drama-agent-welcome h2 {
   margin: 7px 0 4px;
   color: var(--editor-text);
-  font-size: 16px;
+  font-size: calc(16px * var(--ui-font-scale, 1.12));
 }
 .drama-agent-welcome p {
   margin: 0 0 13px;
@@ -804,7 +804,7 @@ html[data-theme="light"] .drama-editor {
   padding: 3px 6px;
   border-radius: 4px;
   color: var(--editor-muted);
-  font-size: 11px;
+  font-size: calc(11px * var(--ui-font-scale, 1.12));
 }
 .drama-editor .drama-agent-send {
   display: grid;
@@ -857,7 +857,7 @@ html[data-theme="light"] .drama-editor {
 }
 .drama-project-form h1 {
   margin: 0;
-  font-size: 20px;
+  font-size: calc(20px * var(--ui-font-scale, 1.12));
   font-weight: 650;
 }
 .drama-project-form label {
@@ -963,7 +963,7 @@ html[data-theme="light"] .drama-editor {
   }
   .drama-editor-actions .drama-editor-button {
     padding-inline: 6px;
-    font-size: 11px;
+    font-size: calc(11px * var(--ui-font-scale, 1.12));
   }
   .drama-editor-actions .drama-editor-button svg {
     display: none;
@@ -999,7 +999,7 @@ html[data-theme="light"] .drama-editor {
   grid-column: 1 / -1;
   margin-top: 6px;
   color: var(--editor-muted);
-  font-size: 11px;
+  font-size: calc(11px * var(--ui-font-scale, 1.12));
 }
 .drama-graph-add-groups button {
   background: var(--editor-control);
@@ -1012,7 +1012,7 @@ html[data-theme="light"] .drama-editor {
   display: grid;
   gap: 5px;
   color: var(--editor-muted);
-  font-size: 11px;
+  font-size: calc(11px * var(--ui-font-scale, 1.12));
 }
 .drama-node-editor :is(input, textarea, select) {
   width: 100%;
@@ -1024,7 +1024,7 @@ html[data-theme="light"] .drama-editor {
   color: var(--editor-text);
   color-scheme: inherit;
   font: inherit;
-  font-size: 12px;
+  font-size: calc(12px * var(--ui-font-scale, 1.12));
 }
 .drama-node-editor textarea {
   resize: vertical;
@@ -1039,7 +1039,7 @@ html[data-theme="light"] .drama-editor {
 .drama-node-editor p {
   margin: 0;
   color: var(--editor-muted);
-  font-size: 11px;
+  font-size: calc(11px * var(--ui-font-scale, 1.12));
 }
 
 .drama-graph-selection-card {
@@ -1134,7 +1134,7 @@ html[data-theme="light"] .drama-editor {
   border-radius: 999px;
   background: color-mix(in srgb, var(--editor-panel) 86%, transparent);
   color: var(--editor-text);
-  font-size: 9px;
+  font-size: calc(9px * var(--ui-font-scale, 1.12));
   line-height: 1;
 }
 .drama-editor .drama-generation-history-item[aria-pressed="true"] .drama-generation-history-badge {
@@ -1149,7 +1149,7 @@ html[data-theme="light"] .drama-editor {
 .drama-graph-selection-card > strong,
 .drama-graph-selection-card > span {
   color: var(--editor-muted);
-  font-size: 12px;
+  font-size: calc(12px * var(--ui-font-scale, 1.12));
 }
 .drama-graph-selection-card > .drama-selection-agent-reference {
   display: inline-flex;
@@ -1158,7 +1158,7 @@ html[data-theme="light"] .drama-editor {
   gap: 5px;
   padding: 3px 6px;
   color: var(--editor-muted);
-  font-size: 11px;
+  font-size: calc(11px * var(--ui-font-scale, 1.12));
 }
 .drama-graph-selection-card .drama-node-editor {
   gap: 14px;
@@ -1206,7 +1206,7 @@ html[data-theme="light"] .drama-editor {
   border-radius: 12px;
   background: var(--editor-control);
   color: var(--editor-text);
-  font-size: 11px;
+  font-size: calc(11px * var(--ui-font-scale, 1.12));
   overflow: hidden;
 }
 .drama-reference-item img {
@@ -1255,7 +1255,7 @@ html[data-theme="light"] .drama-editor {
   align-items: center;
   gap: 7px;
   color: var(--editor-muted);
-  font-size: 11px;
+  font-size: calc(11px * var(--ui-font-scale, 1.12));
 }
 .drama-generation-editor .drama-reference-entry select,
 .drama-generation-editor .drama-reference-entry input {
@@ -1278,7 +1278,7 @@ html[data-theme="light"] .drama-editor {
   border-radius: 9px;
   background: var(--editor-control);
   color: var(--editor-text);
-  font-size: 13px;
+  font-size: calc(13px * var(--ui-font-scale, 1.12));
   line-height: 1.6;
 }
 .drama-generation-editor .drama-generation-prompt.is-expanded textarea {
@@ -1322,7 +1322,7 @@ html[data-theme="light"] .drama-editor {
   align-items: center;
   gap: 6px;
   color: var(--editor-muted);
-  font-size: 12px;
+  font-size: calc(12px * var(--ui-font-scale, 1.12));
 }
 .drama-generation-editor .drama-model-select select {
   flex: 1 1 150px;
@@ -1351,7 +1351,7 @@ html[data-theme="light"] .drama-editor {
   padding: 4px 7px;
   border: 0;
   background: transparent;
-  font-size: 12px;
+  font-size: calc(12px * var(--ui-font-scale, 1.12));
 }
 .drama-generation-compact-settings label + label {
   border-left: 1px solid var(--editor-border);
@@ -1377,7 +1377,7 @@ html[data-theme="light"] .drama-editor {
   align-items: center;
   gap: 5px;
   color: var(--editor-muted);
-  font-size: 11px;
+  font-size: calc(11px * var(--ui-font-scale, 1.12));
 }
 .drama-generation-settings > .drama-generation-extra-setting {
   display: flex;
@@ -1405,7 +1405,7 @@ html[data-theme="light"] .drama-editor {
   gap: 5px;
   padding: 0 8px;
   color: var(--editor-muted);
-  font-size: 11px;
+  font-size: calc(11px * var(--ui-font-scale, 1.12));
   white-space: nowrap;
 }
 .drama-generation-reference-bar .drama-generation-agent-reference {
@@ -1448,7 +1448,7 @@ html[data-theme="light"] .drama-editor {
   border-radius: 6px;
   background: transparent;
   color: var(--editor-text);
-  font-size: 12px;
+  font-size: calc(12px * var(--ui-font-scale, 1.12));
   text-align: left;
   cursor: pointer;
 }
@@ -1524,8 +1524,8 @@ html[data-theme="light"] .drama-library-backdrop {
   padding: 16px 20px;
 }
 .drama-library-modal-header { border-bottom: 1px solid var(--editor-border); }
-.drama-library-modal-header h2 { margin: 0; color: var(--editor-text); font-size: 19px; font-weight: 650; }
-.drama-library-modal-header span { display: block; margin-top: 4px; color: var(--editor-muted); font-size: 13px; }
+.drama-library-modal-header h2 { margin: 0; color: var(--editor-text); font-size: calc(19px * var(--ui-font-scale, 1.12)); font-weight: 650; }
+.drama-library-modal-header span { display: block; margin-top: 4px; color: var(--editor-muted); font-size: calc(13px * var(--ui-font-scale, 1.12)); }
 .drama-library-modal-header > button {
   display: grid;
   width: 34px;
@@ -1544,7 +1544,7 @@ html[data-theme="light"] .drama-library-backdrop {
   border-radius: 7px;
   background: transparent;
   color: var(--editor-muted);
-  font-size: 14px;
+  font-size: calc(14px * var(--ui-font-scale, 1.12));
 }
 .drama-library-tabs button[aria-selected="true"] { background: var(--editor-control-hover); color: var(--editor-text); }
 .drama-library-search {
@@ -1558,7 +1558,7 @@ html[data-theme="light"] .drama-library-backdrop {
   border-radius: 8px;
   color: var(--editor-muted);
 }
-.drama-library-search input { width: 100%; min-width: 0; padding: 0; border: 0; outline: 0; background: transparent; color: var(--editor-text); font-size: 14px; }
+.drama-library-search input { width: 100%; min-width: 0; padding: 0; border: 0; outline: 0; background: transparent; color: var(--editor-text); font-size: calc(14px * var(--ui-font-scale, 1.12)); }
 .drama-library-modal-content { min-height: 0; overflow: auto; padding: 4px 20px 18px; }
 .drama-library-modal-grid { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 14px; }
 .drama-library-asset { min-width: 0; padding: 5px; border: 1px solid transparent; border-radius: 10px; background: transparent; color: var(--editor-text); text-align: left; }
@@ -1567,14 +1567,14 @@ html[data-theme="light"] .drama-library-backdrop {
 .drama-library-asset-preview { position: relative; display: grid; aspect-ratio: 4 / 3; place-items: center; overflow: hidden; border-radius: 7px; background: var(--editor-media-bg); color: var(--editor-muted); }
 .drama-library-asset-preview img,
 .drama-library-asset-preview video { width: 100%; height: 100%; object-fit: cover; }
-.drama-library-asset-type { position: absolute; right: 5px; bottom: 5px; padding: 3px 6px; border-radius: 4px; background: #000b; color: white; font-size: 11px; }
-.drama-library-asset-check { position: absolute; top: 6px; right: 6px; display: grid; width: 20px; height: 20px; place-items: center; border-radius: 50%; background: #879cff; color: #14151a; font-size: 13px; font-weight: 700; }
-.drama-library-asset-title { display: -webkit-box; min-height: 2.8em; overflow: hidden; margin-top: 8px; color: var(--editor-text); font-size: 13px; font-weight: 550; line-height: 1.4; overflow-wrap: anywhere; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
-.drama-library-empty { display: grid; min-height: 180px; place-items: center; color: var(--editor-muted); font-size: 13px; }
-.drama-library-error { margin: 0 20px 10px; color: #ff9898; font-size: 12px; }
-.drama-library-modal-footer { min-height: 68px; border-top: 1px solid var(--editor-border); color: var(--editor-muted); font-size: 14px; }
+.drama-library-asset-type { position: absolute; right: 5px; bottom: 5px; padding: 3px 6px; border-radius: 4px; background: #000b; color: white; font-size: calc(11px * var(--ui-font-scale, 1.12)); }
+.drama-library-asset-check { position: absolute; top: 6px; right: 6px; display: grid; width: 20px; height: 20px; place-items: center; border-radius: 50%; background: #879cff; color: #14151a; font-size: calc(13px * var(--ui-font-scale, 1.12)); font-weight: 700; }
+.drama-library-asset-title { display: -webkit-box; min-height: 2.8em; overflow: hidden; margin-top: 8px; color: var(--editor-text); font-size: calc(13px * var(--ui-font-scale, 1.12)); font-weight: 550; line-height: 1.4; overflow-wrap: anywhere; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+.drama-library-empty { display: grid; min-height: 180px; place-items: center; color: var(--editor-muted); font-size: calc(13px * var(--ui-font-scale, 1.12)); }
+.drama-library-error { margin: 0 20px 10px; color: #ff9898; font-size: calc(12px * var(--ui-font-scale, 1.12)); }
+.drama-library-modal-footer { min-height: 68px; border-top: 1px solid var(--editor-border); color: var(--editor-muted); font-size: calc(14px * var(--ui-font-scale, 1.12)); }
 .drama-library-modal-footer > div { display: flex; gap: 8px; }
-.drama-library-modal-footer button { min-height: 38px; padding: 0 16px; border: 1px solid var(--editor-border); border-radius: 8px; background: var(--editor-control); color: var(--editor-text); font-size: 14px; }
+.drama-library-modal-footer button { min-height: 38px; padding: 0 16px; border: 1px solid var(--editor-border); border-radius: 8px; background: var(--editor-control); color: var(--editor-text); font-size: calc(14px * var(--ui-font-scale, 1.12)); }
 .drama-library-modal-footer button.is-primary { border-color: var(--editor-selected); background: var(--editor-selected); color: #fff; font-weight: 600; }
 .drama-library-modal-footer button:disabled { opacity: .45; }
 .drama-canvas-pick-notice {
@@ -1591,7 +1591,7 @@ html[data-theme="light"] .drama-library-backdrop {
   border-radius: 8px;
   background: color-mix(in srgb, var(--editor-panel) 94%, transparent);
   color: var(--editor-text);
-  font-size: 11px;
+  font-size: calc(11px * var(--ui-font-scale, 1.12));
   white-space: nowrap;
 }
 .drama-canvas-pick-notice button {
@@ -1599,7 +1599,7 @@ html[data-theme="light"] .drama-library-backdrop {
   border-radius: 5px;
   background: var(--editor-control);
   color: var(--editor-text);
-  font-size: 10px;
+  font-size: calc(10px * var(--ui-font-scale, 1.12));
 }
 .react-flow__node.is-reference-source { outline: 2px solid var(--editor-selected); outline-offset: 3px; }
 
@@ -1610,7 +1610,7 @@ html[data-theme="light"] .drama-library-backdrop {
   .drama-generation-reference-bar .drama-generation-agent-reference {
     gap: 3px;
     padding-inline: 5px;
-    font-size: 10px;
+    font-size: calc(10px * var(--ui-font-scale, 1.12));
   }
   .drama-generation-editor .drama-model-select {
     flex-basis: 150px;
@@ -1641,7 +1641,7 @@ html[data-theme="light"] .drama-library-backdrop {
   border-radius: 10px;
   background: #c8f800;
   color: #1b2100;
-  font-size: 12px;
+  font-size: calc(12px * var(--ui-font-scale, 1.12));
   font-weight: 650;
   transition: background-color 140ms ease, border-color 140ms ease, color 140ms ease;
 }
@@ -1672,7 +1672,7 @@ html[data-theme="light"] .drama-library-backdrop {
   border-radius: 999px;
   background: #252528;
   color: #b9b9c0;
-  font-size: 11px;
+  font-size: calc(11px * var(--ui-font-scale, 1.12));
   white-space: nowrap;
 }
 .drama-generation-status-dot {
@@ -1708,7 +1708,7 @@ html[data-theme="light"] .drama-library-backdrop {
   border-radius: 8px;
   background: #29292d;
   color: #d1d1d7;
-  font-size: 11px;
+  font-size: calc(11px * var(--ui-font-scale, 1.12));
   white-space: nowrap;
   transition: background-color 140ms ease, border-color 140ms ease;
 }
@@ -1726,11 +1726,11 @@ html[data-theme="light"] .drama-library-backdrop {
   justify-self: end;
   gap: 6px;
   color: var(--editor-muted);
-  font-size: 11px;
+  font-size: calc(11px * var(--ui-font-scale, 1.12));
 }
 .drama-generation-notice {
   margin: 0;
-  font-size: 11px;
+  font-size: calc(11px * var(--ui-font-scale, 1.12));
 }
 .drama-generation-settings > .drama-generation-notice {
   flex: 1 0 100%;
@@ -1739,7 +1739,7 @@ html[data-theme="light"] .drama-library-backdrop {
   display: grid;
   gap: 7px;
   color: #e5e5e7;
-  font-size: 12px;
+  font-size: calc(12px * var(--ui-font-scale, 1.12));
 }
 .drama-parameter-group > span {
   color: #c3c3c7;

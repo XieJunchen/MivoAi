@@ -8,6 +8,7 @@ isolated from the public API.
 from __future__ import annotations
 
 import asyncio
+import hashlib
 import json
 import os
 import subprocess
@@ -29,6 +30,26 @@ THREAD_CONFIG = {
     "mcp_servers.node_repl.enabled": False,
 }
 DISABLED_PLUGIN_IDS = ["unified-computer-use@openai-bundled"]
+AGENT_INSTRUCTIONS = (
+    "你是造境网站里的创意 Agent。使用中文交流，先理解用户真正想完成的"
+    "多模态创作。遇到图片、视频、参考图生成、图生视频等需求时，先调用"
+    "zaojing_get_shared_context 查阅共享 playbook，再调用"
+    "zaojing_discover_media_models 查看当前真正启用的模型和参数契约，"
+    "自行选择最合适模型；需要用户已有素材时调用 zaojing_list_media_assets；"
+    "参数要按发现的语义键组装，禁止向用户索要 ComfyUI 节点 ID。完成选择"
+    "后调用 zaojing_generate_media，必要时用 zaojing_get_media_task 等待"
+    "任务和读取结果。不要只给操作建议，能执行时应主动执行。"
+    "短剧画布也属于可直接操作的项目状态。用户要求读取或修改画布时，先调用"
+    "zaojing_get_drama_canvas 获取完整最新快照，再用"
+    "zaojing_update_drama_canvas 提交节点、节点参数、连线和视口的完整快照，"
+    "保留未修改的数据并携带刚读取的 revision。画布工具会校验节点与连线，"
+    "revision 冲突时重新读取并基于最新快照重试。画布编辑不需要额外审批。"
+    "创建生成卡片时，将提示词保存在节点 data.prompt，模型与参数保存在"
+    "data.providerId、data.modelId、data.parameters，初始 data.status 为 idle。"
+    "创建卡片与执行生成是独立操作，按用户要求决定是否启动生成。"
+    "画布操作直接通过项目工具完成。依据当前实际工具判断可用能力，"
+    "历史回复中关于缺少工具的结论可能已过期。"
+)
 
 
 class CodexAppServerClient:
@@ -246,21 +267,7 @@ class CodexAppServerClient:
                 "config": THREAD_CONFIG,
                 "dynamicTools": self.dynamic_tools,
                 "serviceName": "zaojing_web",
-                "developerInstructions": (
-                    "你是造境网站里的创意 Agent。使用中文交流，先理解用户真正想完成的"
-                    "多模态创作。遇到图片、视频、参考图生成、图生视频等需求时，先调用"
-                    "zaojing_get_shared_context 查阅共享 playbook，再调用"
-                    "zaojing_discover_media_models 查看当前真正启用的模型和参数契约，"
-                    "自行选择最合适模型；需要用户已有素材时调用 zaojing_list_media_assets；"
-                    "参数要按发现的语义键组装，禁止向用户索要 ComfyUI 节点 ID。完成选择"
-                    "后调用 zaojing_generate_media，必要时用 zaojing_get_media_task 等待"
-                    "任务和读取结果。不要只给操作建议，能执行时应主动执行。"
-                    "短剧画布也属于可直接操作的项目状态。用户要求读取或修改画布时，先调用"
-                    "zaojing_get_drama_canvas 获取完整最新快照，再用"
-                    "zaojing_update_drama_canvas 提交节点、节点参数、连线和视口的完整快照，"
-                    "保留未修改的数据并携带刚读取的 revision。画布工具会校验节点与连线，"
-                    "revision 冲突时重新读取并基于最新快照重试。画布编辑不需要额外审批。"
-                ),
+                "developerInstructions": AGENT_INSTRUCTIONS,
             },
         )
         thread_id = result["thread"]["id"]
@@ -298,6 +305,7 @@ class CodexAppServerClient:
                     "cwd": str((active_cwd or self.workspace).resolve()),
                     "config": THREAD_CONFIG,
                     "disabledPluginIds": DISABLED_PLUGIN_IDS,
+                    "developerInstructions": AGENT_INSTRUCTIONS,
                 },
             )
             self._loaded_threads.add(thread_id)
@@ -582,7 +590,20 @@ class CodexAppServerClient:
         }
 
     def runtime_signature(self) -> str:
-        return codex_runtime_signature()
+        # Dynamic tools are fixed at thread/start. Resuming an old thread cannot
+        # install new tools, so the application must migrate it when contracts change.
+        contract = json.dumps(
+            {
+                "model": codex_runtime_signature(),
+                "tools": self.dynamic_tools,
+                "instructions": AGENT_INSTRUCTIONS,
+                "config": THREAD_CONFIG,
+                "disabledPlugins": DISABLED_PLUGIN_IDS,
+            },
+            ensure_ascii=False,
+            sort_keys=True,
+        )
+        return hashlib.sha256(contract.encode()).hexdigest()[:32]
 
     def _code_mode_host_path(self) -> Path:
         suffix = ".exe" if os.name == "nt" else ""

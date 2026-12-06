@@ -22,6 +22,7 @@ from app.shared.model_routing import MediaModelRoute, TextModelRoute
 from app.shared.secrets import SecretBox
 from app.shared.semantic_parameters import (
     ASPECT_RATIO_OPTIONS,
+    RESOLUTION_MEGAPIXELS,
     aspect_ratio_for_dimensions,
     infer_semantic_key,
     megapixels_to_resolution,
@@ -363,7 +364,7 @@ def _public_workflow_inputs(
             "prompt": "提示词",
             "negativePrompt": "反向提示词",
             "aspectRatio": "画面比例",
-            "resolution": "分辨率（1K / 2K / 4K）",
+            "resolution": "分辨率",
             "width": "宽度",
             "height": "高度",
             "seed": "随机种子",
@@ -373,12 +374,25 @@ def _public_workflow_inputs(
             "fps": "帧率",
             "quality": "质量",
         }.get(semantic_key, raw.get("label") or semantic_key)
-        if semantic_key == "resolution":
-            public_parameter["type"] = "string"
-            public_parameter["options"] = ["1K", "2K", "4K"]
-            public_parameter["default"] = megapixels_to_resolution(
-                raw.get("default")
-            )
+        if semantic_key == "resolution" and parameter_type in {"integer", "number"}:
+            minimum = raw.get("min")
+            maximum = raw.get("max")
+            allowed = raw.get("options")
+            presets = [
+                key for key, megapixels in RESOLUTION_MEGAPIXELS.items()
+                if (minimum is None or megapixels >= minimum)
+                and (maximum is None or megapixels <= maximum)
+                and (not allowed or megapixels in allowed)
+            ]
+            if presets:
+                public_parameter["type"] = "string"
+                public_parameter["options"] = presets
+                default = megapixels_to_resolution(raw.get("default"))
+                public_parameter["default"] = (
+                    default if default in presets else presets[0]
+                )
+                public_parameter.pop("min", None)
+                public_parameter.pop("max", None)
         if semantic_key == "aspectRatio":
             default_ratio = str(raw.get("default") or "")
             if " (" in default_ratio:
@@ -387,7 +401,10 @@ def _public_workflow_inputs(
                 public_parameter["default"] = "1:1"
             else:
                 public_parameter["default"] = default_ratio
-            public_parameter["options"] = ASPECT_RATIO_OPTIONS
+            public_parameter["options"] = list(dict.fromkeys(
+                str(option).split(" (", 1)[0]
+                for option in raw.get("options") or ASPECT_RATIO_OPTIONS
+            ))
         parameters.append(public_parameter)
     semantic_keys = {
         str(parameter.get("semanticKey") or "") for parameter in parameters

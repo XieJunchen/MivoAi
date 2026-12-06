@@ -101,6 +101,7 @@ def build_container(
     generation_repository = GenerationTaskRepository(database)
     asset_repository = AssetRepository(database)
     workflow_repository = ComfyWorkflowRepository(database)
+    workflow_repository.repair_minimax_image_sampling()
     workflow_repository.normalize_standard_capabilities()
     drama_repository = DramaProjectRepository(database)
 

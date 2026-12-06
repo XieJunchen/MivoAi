@@ -1,5 +1,9 @@
 import json
+from copy import deepcopy
+from dataclasses import replace
+from pathlib import Path
 
+import pytest
 from fastapi.testclient import TestClient
 
 from app.adapters.persistence.database import Database
@@ -8,8 +12,116 @@ from app.adapters.persistence.sqlite.workflows import ComfyWorkflowRepository
 from app.adapters.workflows.templates import FileWorkflowTemplateSource
 from app.main import create_app
 from app.modules.providers import ProviderService
+from app.modules.workflows.converter import apply_parameter_schema
+from app.modules.workflows.domain import workflow_fingerprint
 from app.shared.secrets import SecretBox
 from tests.fakes import FakeCodexClient
+
+
+def minimax_reference_template():
+    directory = (
+        Path(__file__).resolve().parents[1]
+        / "app/modules/workflows/builtin_templates"
+    )
+    return next(
+        template for template in FileWorkflowTemplateSource(directory).list()
+        if template.slug == "minimax_h3_image_multiref"
+    )
+
+
+def test_minimax_reference_template_samples_before_decoding_final_image():
+    template = minimax_reference_template()
+    graph = apply_parameter_schema(
+        template.api_graph,
+        list(template.parameter_schema),
+        values={"prompt": "背景是米白色。", "resolution": "2K", "aspectRatio": "16:9"},
+        uploaded_assets_by_parameter={"assets": ["character.png"]},
+    )
+
+    assert template.version == 3
+    assert graph["23:7"]["inputs"]["cfg"] == 1
+    assert graph["23:7"]["inputs"]["steps"] == 6
+    assert graph["23:5"]["inputs"]["images.image_0"] == ["28", 0]
+    assert graph["28"]["inputs"]["image"] == "character.png"
+    assert "29" not in graph
+    assert "images.image_1" not in graph["23:5"]["inputs"]
+    assert graph["23:5"]["inputs"]["prompt"] == "背景是米白色。"
+    assert graph["14"]["inputs"]["megapixels"] == 4
+    assert graph["23:8"]["inputs"]["samples"] == ["23:7", 0]
+    assert graph[template.output_node_id]["inputs"]["images"] == ["23:8", 0]
+    assert template.api_graph["28"]["inputs"]["image"] == "reference_1.png"
+
+
+@pytest.mark.parametrize("customized", [None, "cfg", "schema", "model", "catalog"])
+def test_known_minimax_sampler_repair_preserves_custom_configuration(tmp_path, customized):
+    template = minimax_reference_template()
+    graph = deepcopy(template.api_graph)
+    graph["23:7"]["inputs"]["cfg"] = 8
+    catalog = deepcopy(list(template.input_catalog))
+    for item in catalog:
+        if item.get("nodeId") == "23:7" and item.get("field") == "cfg":
+            item["default"] = "euler"
+        if item.get("nodeId") == "23:7" and item.get("field") == "sampler_name":
+            item["default"] = "simple"
+    schema = deepcopy(list(template.parameter_schema))
+    if customized == "cfg":
+        graph["23:7"]["inputs"]["cfg"] = 3
+    if customized == "schema":
+        schema.append({"key": "cfg", "bindings": [{"nodeId": "23:7", "field": "cfg"}]})
+    if customized == "catalog":
+        for item in catalog:
+            if item.get("nodeId") == "23:7" and item.get("field") == "cfg":
+                item["default"] = 8
+    database = Database(tmp_path / "minimax-repair.db")
+    repository = ComfyWorkflowRepository(database)
+    repository.install_template(replace(
+        template, version=1, api_graph=graph,
+        input_catalog=tuple(catalog), parameter_schema=tuple(schema),
+    ))
+    record = repository.get_by_source_filename(template.source_filename)
+    repository.set_enabled(record.id, True)
+    with database.transaction() as connection:
+        config = json.loads(connection.execute(
+            "SELECT config_json FROM models WHERE id = ?", (record.model_id,)
+        ).fetchone()["config_json"])
+        config["customSetting"] = "keep"
+        if customized == "model":
+            config["apiGraph"]["23:7"]["inputs"]["cfg"] = 2
+        connection.execute(
+            "UPDATE models SET config_json = ? WHERE id = ?",
+            (json.dumps(config), record.model_id),
+        )
+    expected_count = 0 if customized else 1
+
+    assert repository.repair_minimax_image_sampling() == expected_count
+    assert repository.repair_minimax_image_sampling() == 0
+    repaired = repository.get(record.id)
+    assert repaired.status == "ready"
+    assert repaired.model_id == record.model_id
+    assert repaired.parameter_schema == schema
+    assert repaired.api_graph["23:7"]["inputs"]["cfg"] == (
+        graph["23:7"]["inputs"]["cfg"] if customized else 1
+    )
+    with database.transaction() as connection:
+        model = connection.execute(
+            "SELECT enabled, config_json FROM models WHERE id = ?", (record.model_id,)
+        ).fetchone()
+    actual_config = json.loads(model["config_json"])
+    assert model["enabled"] == 1
+    assert actual_config["customSetting"] == "keep"
+    assert actual_config["parameters"] == schema
+    if customized:
+        assert actual_config == config
+        assert repaired.input_catalog == catalog
+    else:
+        assert actual_config["apiGraph"] == repaired.api_graph
+        defaults = {
+            item["field"]: item.get("default") for item in repaired.input_catalog
+            if item.get("nodeId") == "23:7"
+        }
+        assert defaults["cfg"] == 1
+        assert defaults["sampler_name"] == "euler"
+    database.close()
 
 
 class FakeTextClient:
@@ -106,6 +218,79 @@ def test_deleted_template_is_not_reinstalled_on_next_start(tmp_path) -> None:
     database.close()
 
 
+def test_known_template_upgrade_preserves_identity_and_custom_model_settings(tmp_path):
+    canonical = minimax_reference_template()
+    old_graph = deepcopy(canonical.api_graph)
+    old_graph["23:7"]["inputs"]["cfg"] = 2
+    old = replace(canonical, version=2, api_graph=old_graph)
+    database = Database(tmp_path / "known-template-upgrade.db")
+    repository = ComfyWorkflowRepository(database)
+    assert repository.install_template(old)
+    record = repository.get_by_source_filename(canonical.source_filename)
+    assert record is not None
+    repository.set_enabled(record.id, True)
+    definition = {
+        "apiGraph": record.api_graph,
+        "bindings": record.bindings,
+        "parameters": record.parameter_schema,
+        "inputCatalog": record.input_catalog,
+        "topology": record.topology,
+        "outputNodeId": record.output_node_id,
+    }
+    with database.transaction() as connection:
+        model = connection.execute(
+            "SELECT config_json FROM models WHERE id = ?", (record.model_id,),
+        ).fetchone()
+        config = json.loads(model["config_json"])
+        config["localSetting"] = "preserve"
+        connection.execute(
+            "UPDATE models SET config_json = ? WHERE id = ?",
+            (json.dumps(config), record.model_id),
+        )
+    upgrade = replace(
+        canonical,
+        replaces_fingerprints=(workflow_fingerprint(definition),),
+    )
+
+    assert repository.install_template(upgrade)
+    assert not repository.install_template(upgrade)
+    upgraded = repository.get(record.id)
+    assert upgraded is not None
+    assert upgraded.model_id == record.model_id
+    assert upgraded.api_graph == canonical.api_graph
+    assert upgraded.status == "untested"
+    assert upgraded.test_asset_id is None
+    with database.transaction() as connection:
+        model = connection.execute(
+            "SELECT enabled, integration_status, config_json FROM models WHERE id = ?",
+            (record.model_id,),
+        ).fetchone()
+    assert model["enabled"] == 0
+    assert model["integration_status"] == "testing"
+    assert json.loads(model["config_json"])["localSetting"] == "preserve"
+    database.close()
+
+
+def test_known_template_upgrade_skips_customized_workflow(tmp_path):
+    canonical = minimax_reference_template()
+    old_graph = deepcopy(canonical.api_graph)
+    old_graph["23:7"]["inputs"]["cfg"] = 2
+    database = Database(tmp_path / "custom-template-upgrade.db")
+    repository = ComfyWorkflowRepository(database)
+    customized = replace(canonical, api_graph=old_graph)
+    assert repository.install_template(customized)
+    record = repository.get_by_source_filename(canonical.source_filename)
+    assert record is not None
+    upgrade = replace(
+        canonical,
+        replaces_fingerprints=("f" * 64,),
+    )
+
+    assert not repository.install_template(upgrade)
+    assert repository.get(record.id).api_graph == old_graph
+    database.close()
+
+
 def test_template_default_only_fills_empty_preference(tmp_path) -> None:
     database = Database(tmp_path / "defaults.db")
     repository = ProviderRepository(database)
@@ -159,6 +344,6 @@ def test_application_startup_installs_builtin_templates_idempotently(
             ORDER BY source_filename
             """
         ).fetchall()
-    assert len(rows) == 7
+    assert len(rows) == 9
     assert {row["status"] for row in rows} == {"untested"}
     database.close()

@@ -603,6 +603,15 @@ class Database:
                 connection, "models", "config_json", "TEXT NOT NULL DEFAULT '{}'"
             )
             self._add_column_if_missing(
+                connection, "comfy_workflows", "test_prompt", "TEXT NOT NULL DEFAULT ''"
+            )
+            self._add_column_if_missing(
+                connection,
+                "comfy_workflows",
+                "test_asset_ids_json",
+                "TEXT NOT NULL DEFAULT '[]'",
+            )
+            self._add_column_if_missing(
                 connection,
                 "messages",
                 "tool_calls_json",

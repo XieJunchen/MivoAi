@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useEffectEvent, useRef, useState } from "react";
 import {
   createConversation,
   interruptConversation,
@@ -36,7 +36,10 @@ export function useChatSession({
   const [cursor, setCursor] = useState<string | null>(null);
   const [notice, setNotice] = useState("");
   const [isSending, setIsSending] = useState(false);
+  const [recoveringId, setRecoveringId] = useState<string | null>(null);
   const abortRef = useRef<AbortController | null>(null);
+  const viewVersion = useRef(0);
+  const refreshRecoveredConversations = useEffectEvent(onConversationsChanged);
 
   function patchAssistant(
     assistantId: string,
@@ -48,8 +51,18 @@ export function useChatSession({
   }
 
   async function selectConversation(id: string, older = false) {
+    if (!older) {
+      viewVersion.current++;
+      abortRef.current?.abort();
+      abortRef.current = null;
+      setConversationId(id);
+      setIsSending(true);
+      setRecoveringId(null);
+    }
+    const version = viewVersion.current;
     try {
       const data = await loadConversation(id, older ? cursor : null);
+      if (version !== viewVersion.current) return;
       setConversationId(id);
       localStorage.setItem(storageKey, id);
       setMessages((current) =>
@@ -58,35 +71,87 @@ export function useChatSession({
           : data.messages.map(stripDramaContext),
       );
       setCursor(data.cursor);
-      setNotice(data.active ? "此会话仍在回复，请稍后刷新会话。" : "");
+      if (!abortRef.current) setRecoveringId(data.active ? id : null);
+      setNotice("");
     } catch (error) {
-      setNotice((error as Error).message);
+      if (version === viewVersion.current) setNotice((error as Error).message);
+    } finally {
+      if (!older && version === viewVersion.current) setIsSending(false);
     }
   }
 
   useEffect(() => {
+    if (!recoveringId) return;
+    const id = recoveringId;
+    const version = viewVersion.current;
+    const controller = new AbortController();
+    let timer: ReturnType<typeof setTimeout>;
+
+    async function synchronizeReply() {
+      try {
+        const data = await loadConversation(id, null, controller.signal);
+        if (controller.signal.aborted || version !== viewVersion.current) return;
+        setMessages((current) => {
+          const previous = new Map(current.map((message) => [message.id, message]));
+          return data.messages.map((message) => ({
+            ...stripDramaContext(message),
+            reasoningOpen: previous.get(message.id)?.reasoningOpen,
+          }));
+        });
+        setCursor(data.cursor);
+        setNotice("");
+        if (!data.active) {
+          setRecoveringId(null);
+          void refreshRecoveredConversations();
+          return;
+        }
+      } catch {
+        if (controller.signal.aborted || version !== viewVersion.current) return;
+        setNotice("连接中断，正在重新同步回复…");
+      }
+      timer = setTimeout(synchronizeReply, 1000);
+    }
+
+    void synchronizeReply();
+    return () => {
+      controller.abort();
+      clearTimeout(timer);
+    };
+  }, [recoveringId]);
+
+  useEffect(() => {
+    function cleanup() {
+      viewVersion.current++;
+      abortRef.current?.abort();
+      abortRef.current = null;
+    }
     setMessages([]);
     setConversationId(null);
     setCursor(null);
     setNotice("");
     setInput("");
+    setIsSending(false);
+    setRecoveringId(null);
     if (initialPromptFromUrl) {
       const params = new URLSearchParams(window.location.search);
       const initialPrompt = params.get("prompt")?.trim();
       if (initialPrompt) {
         setInput(initialPrompt);
         window.history.replaceState({}, "", "/chat");
-        return;
+        return cleanup;
       }
     }
     const saved = localStorage.getItem(storageKey);
     if (saved) void selectConversation(saved);
+    return cleanup;
     // The saved conversation is restored when the scoped thread key changes.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [storageKey, initialPromptFromUrl]);
 
   function newConversation() {
+    viewVersion.current++;
     abortRef.current?.abort();
+    abortRef.current = null;
     setMessages([]);
     setConversationId(null);
     localStorage.removeItem(storageKey);
@@ -94,11 +159,13 @@ export function useChatSession({
     setNotice("");
     setInput("");
     setIsSending(false);
+    setRecoveringId(null);
   }
 
   async function sendMessage(text: string, hiddenContext = "") {
     const message = text.trim();
-    if (!message || isSending) return;
+    if (!message || isSending || recoveringId || abortRef.current) return;
+    const version = viewVersion.current;
     const transportMessage = hiddenContext.trim()
       ? `${hiddenContext.trim()}\n\n用户消息：\n${message}`
       : message;
@@ -115,15 +182,19 @@ export function useChatSession({
       { id: assistantId, role: "assistant", content: "", status: "streaming" },
     ]);
     setInput("");
+    setNotice("");
     setIsSending(true);
 
     const controller = new AbortController();
     abortRef.current = controller;
     let currentAssistantId = assistantId;
+    let cid = conversationId;
+    let receivedMeta = false;
+    let receivedError = false;
     try {
-      let cid = conversationId;
       if (!cid) {
         const created = await createConversation(newConversationContext);
+        if (version !== viewVersion.current) return;
         cid = created.id;
         setConversationId(cid);
         localStorage.setItem(storageKey, cid);
@@ -138,7 +209,10 @@ export function useChatSession({
           signal: controller.signal,
         },
         (event) => {
+          if (controller.signal.aborted || version !== viewVersion.current) return;
+          if (event.type === "error") receivedError = true;
           if (event.type === "meta" && event.assistantMessageId) {
+            receivedMeta = true;
             const previousId = currentAssistantId;
             const nextId = event.assistantMessageId;
             currentAssistantId = nextId;
@@ -158,7 +232,10 @@ export function useChatSession({
         },
       );
     } catch (error) {
-      if ((error as Error).name !== "AbortError") {
+      if (version !== viewVersion.current || controller.signal.aborted) return;
+      if (receivedMeta && cid && !receivedError) {
+        setRecoveringId(cid);
+      } else if ((error as Error).name !== "AbortError") {
         const messageText = (error as Error).message;
         setNotice(messageText);
         setMessages((current) =>
@@ -170,18 +247,21 @@ export function useChatSession({
         );
       }
     } finally {
-      setIsSending(false);
-      abortRef.current = null;
-      await onConversationsChanged();
+      if (abortRef.current === controller) {
+        setIsSending(false);
+        abortRef.current = null;
+        await onConversationsChanged();
+      }
     }
   }
 
   async function stopReply() {
     if (!conversationId) return;
+    const version = viewVersion.current;
     try {
       await interruptConversation(conversationId);
     } catch (error) {
-      setNotice((error as Error).message);
+      if (version === viewVersion.current) setNotice((error as Error).message);
     }
   }
 
@@ -202,7 +282,7 @@ export function useChatSession({
     conversationId,
     cursor,
     notice,
-    isSending,
+    isSending: isSending || recoveringId !== null,
     selectConversation,
     newConversation,
     sendMessage,

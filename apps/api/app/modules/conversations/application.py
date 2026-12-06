@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import json
 from collections.abc import AsyncIterator
 from pathlib import Path
 from typing import Any
@@ -11,6 +12,7 @@ from app.modules.conversations.commands import SendMessageCommand
 from app.modules.conversations.domain import (
     TOOL_RUNTIME_VERSION,
     Conversation,
+    ConversationMessage,
 )
 from app.modules.conversations.events import CodexEvent
 from app.modules.conversations.ports import (
@@ -307,8 +309,16 @@ class ConversationService:
                 )
 
             tool_calls: dict[str, dict[str, object]] = {}
+            chat_message = command.message
+            if conversation.thread_id and thread_id != conversation.thread_id:
+                history = [
+                    item
+                    for item in self._repository.list_messages(conversation.id)
+                    if item.turn_id != active_turn.local_turn_id
+                ]
+                chat_message = restore_conversation_context(history, command.message)
             async for event in self._codex.chat(
-                command.message,
+                chat_message,
                 thread_id,
                 cwd=workspace,
                 shared_roots=shared_roots,
@@ -508,6 +518,33 @@ class ConversationService:
             if event is None:
                 break
             yield event
+
+
+def restore_conversation_context(
+    history: list[ConversationMessage], message: str
+) -> str:
+    """Carry recent creative decisions into a replacement runtime thread."""
+
+    records: list[dict[str, str]] = []
+    remaining = 48_000
+    for item in reversed(history):
+        if not item.content or item.role not in {"user", "assistant"}:
+            continue
+        content = visible_user_message(item.content) if item.role == "user" else item.content
+        records.append({"role": item.role, "content": content[-remaining:]})
+        remaining -= len(content)
+        if remaining <= 0:
+            break
+    if not records:
+        return message
+    return "\n".join(
+        [
+            "【运行时升级前的会话历史，仅用于接续创作上下文】",
+            json.dumps(list(reversed(records)), ensure_ascii=False),
+            "【当前用户消息】",
+            message,
+        ]
+    )
 
 
 def derive_conversation_title(message: str) -> str:

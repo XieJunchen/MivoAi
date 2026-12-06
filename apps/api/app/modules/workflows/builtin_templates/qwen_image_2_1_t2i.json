@@ -1,0 +1,951 @@
+{
+  "slug": "qwen_image_2_1_t2i",
+  "version": 3,
+  "sourceFilename": "mivo_std_qwen_image_2_1_t2i.json",
+  "name": "Qwen Image 2.1 文生图",
+  "capability": "image_generation",
+  "defaultFor": null,
+  "replacesFingerprints": [
+    "a6ae4e680c1090b1eae46c62bfedee789fc72c39229f400930fc374afeb915cd"
+  ],
+  "sourceFingerprint": "a0e3b57bbb4a0bbed8eac96a54dc671c3e9ed9faf9dd82ba9ee42fff8a1b0439",
+  "workflow": {
+    "apiGraph": {
+      "31:1": {
+        "class_type": "UNETLoader",
+        "inputs": {
+          "unet_name": "qwen_image_2.1_int8_convrot.safetensors",
+          "weight_dtype": "default"
+        }
+      },
+      "31:2": {
+        "class_type": "CLIPLoader",
+        "inputs": {
+          "clip_name": "qwen3vl_8b_int8_convrot.safetensors",
+          "type": "qwen_image",
+          "device": "default"
+        }
+      },
+      "31:3": {
+        "class_type": "VAELoader",
+        "inputs": {
+          "vae_name": "qwen_image_2.1_vae_bf16.safetensors"
+        }
+      },
+      "14": {
+        "class_type": "ResolutionSelector",
+        "inputs": {
+          "aspect_ratio": "1:1 (Square)",
+          "megapixels": 1,
+          "multiple": 64
+        }
+      },
+      "31:5": {
+        "class_type": "TextEncodeQwenImage21",
+        "inputs": {
+          "clip": [
+            "31:2",
+            0
+          ],
+          "vae": [
+            "31:3",
+            0
+          ],
+          "prompt": "",
+          "negative_prompt": "",
+          "resolution": 0
+        }
+      },
+      "31:4": {
+        "class_type": "QwenImage21Cache",
+        "inputs": {
+          "model": [
+            "31:1",
+            0
+          ],
+          "device": "auto",
+          "dtype": "default"
+        }
+      },
+      "31:9": {
+        "class_type": "EmptyLatentImage",
+        "inputs": {
+          "width": [
+            "14",
+            0
+          ],
+          "height": [
+            "14",
+            1
+          ],
+          "batch_size": 1
+        }
+      },
+      "31:7": {
+        "class_type": "KSampler",
+        "inputs": {
+          "model": [
+            "31:4",
+            0
+          ],
+          "positive": [
+            "31:5",
+            0
+          ],
+          "negative": [
+            "31:5",
+            1
+          ],
+          "latent_image": [
+            "31:9",
+            0
+          ],
+          "seed": 0,
+          "steps": 25,
+          "cfg": 1,
+          "sampler_name": "euler",
+          "scheduler": "simple",
+          "denoise": 1
+        }
+      },
+      "31:8": {
+        "class_type": "VAEDecode",
+        "inputs": {
+          "samples": [
+            "31:7",
+            0
+          ],
+          "vae": [
+            "31:3",
+            0
+          ]
+        }
+      },
+      "9": {
+        "class_type": "SaveImage",
+        "inputs": {
+          "images": [
+            "31:8",
+            0
+          ],
+          "filename_prefix": "mivo/qwen_image_2_1_t2i"
+        }
+      }
+    },
+    "bindings": {
+      "prompt": {
+        "nodeId": "31:5",
+        "field": "prompt"
+      },
+      "negativePrompt": {
+        "nodeId": "31:5",
+        "field": "negative_prompt"
+      },
+      "width": null,
+      "height": null,
+      "seed": {
+        "nodeId": "31:7",
+        "field": "seed"
+      },
+      "count": {
+        "nodeId": "31:9",
+        "field": "batch_size"
+      },
+      "length": null,
+      "fps": null
+    },
+    "parameters": [
+      {
+        "key": "prompt",
+        "semanticKey": "prompt",
+        "label": "提示词",
+        "type": "string",
+        "required": true,
+        "bindings": [
+          {
+            "nodeId": "31:5",
+            "field": "prompt"
+          }
+        ]
+      },
+      {
+        "key": "aspectRatio",
+        "semanticKey": "aspectRatio",
+        "label": "画面比例",
+        "type": "string",
+        "required": true,
+        "bindings": [
+          {
+            "nodeId": "14",
+            "field": "aspect_ratio"
+          }
+        ],
+        "default": "1:1 (Square)",
+        "options": [
+          "1:1 (Square)",
+          "4:3 (Standard)",
+          "3:2 (Photo)",
+          "16:9 (Widescreen)",
+          "21:9 (Ultrawide)",
+          "3:4 (Portrait Standard)",
+          "2:3 (Portrait Photo)",
+          "9:16 (Portrait Widescreen)"
+        ]
+      },
+      {
+        "key": "resolution",
+        "semanticKey": "resolution",
+        "label": "分辨率",
+        "type": "number",
+        "required": true,
+        "bindings": [
+          {
+            "nodeId": "14",
+            "field": "megapixels"
+          }
+        ],
+        "default": 1,
+        "options": [
+          1,
+          4
+        ],
+        "min": 1,
+        "max": 4
+      },
+      {
+        "key": "seed",
+        "semanticKey": "seed",
+        "label": "随机种子",
+        "type": "integer",
+        "required": false,
+        "bindings": [
+          {
+            "nodeId": "31:7",
+            "field": "seed"
+          }
+        ],
+        "default": 0,
+        "min": 0,
+        "max": 18446744073709551615
+      }
+    ],
+    "inputCatalog": [
+      {
+        "id": "31:1:unet_name",
+        "nodeId": "31:1",
+        "nodeType": "UNETLoader",
+        "nodeTitle": "Load Diffusion Model",
+        "field": "unet_name",
+        "fieldLabel": "unet_name",
+        "label": "Load Diffusion Model / unet_name",
+        "type": "string",
+        "default": "qwen_image_2.1_int8_convrot.safetensors",
+        "linked": false,
+        "options": [
+          "flux\\flux1-dev-fp8.safetensors",
+          "minimax_h3_fl2va_pruned_int8_convrot.safetensors",
+          "minimax_h3_image_pruned_int8_convrot.safetensors",
+          "minimax_h3_ref2va_pruned_int8_convrot.safetensors",
+          "qwen_image_2.1_bf16.safetensors",
+          "qwen_image_2.1_int8_convrot.safetensors",
+          "seedvr2_3b_int8_convrot.safetensors",
+          "wan\\Wan2_1-I2V-14B-480P_fp8_e4m3fn.safetensors",
+          "wan\\Wan2_1-InfiniTetalk-Single_fp16.safetensors",
+          "wan\\Wan2_1-InfiniteTalk-Multi_fp16.safetensors",
+          "wan\\WanVideo_2_1_Multitalk_14B_fp8_e4m3fn.safetensors",
+          "wan\\wan2.2_i2v_high_noise_14B_fp8_scaled.safetensors",
+          "wan\\wan2.2_i2v_low_noise_14B_fp8_scaled.safetensors"
+        ]
+      },
+      {
+        "id": "31:1:weight_dtype",
+        "nodeId": "31:1",
+        "nodeType": "UNETLoader",
+        "nodeTitle": "Load Diffusion Model",
+        "field": "weight_dtype",
+        "fieldLabel": "weight_dtype",
+        "label": "Load Diffusion Model / weight_dtype",
+        "type": "string",
+        "default": "default",
+        "linked": false,
+        "options": [
+          "default",
+          "fp8_e4m3fn",
+          "fp8_e4m3fn_fast",
+          "fp8_e5m2"
+        ]
+      },
+      {
+        "id": "31:2:clip_name",
+        "nodeId": "31:2",
+        "nodeType": "CLIPLoader",
+        "nodeTitle": "Load CLIP",
+        "field": "clip_name",
+        "fieldLabel": "clip_name",
+        "label": "Load CLIP / clip_name",
+        "type": "string",
+        "default": "qwen3vl_8b_int8_convrot.safetensors",
+        "linked": false,
+        "options": [
+          "clip-vit-large-patch14\\model.safetensors",
+          "clip_l.safetensors",
+          "open-clip-xlm-roberta-large-vit-huge-14_visual_fp16.safetensors",
+          "qwen3.5_9b_qwen_image_2.1_pe_i2i.int8_convrot.safetensors",
+          "qwen3.5_9b_qwen_image_2.1_pe_t2i.int8_convrot.safetensors",
+          "qwen3.5_9b_w4a8_gptq.safetensors",
+          "qwen3vl_32b_minimax_h3_int8_convrot.safetensors",
+          "qwen3vl_32b_minimax_h3_nvfp4_awq.safetensors",
+          "qwen3vl_8b_bf16.safetensors",
+          "qwen3vl_8b_int8_convrot.safetensors",
+          "qwen_2.5_vl_7b_fp8_scaled.safetensors",
+          "qwen_3_4b.safetensors",
+          "siglip-so400m-patch14-384\\model.safetensors",
+          "stable-diffusion-2-1-clip-fp16.safetensors",
+          "stable-diffusion-2-1-clip.safetensors",
+          "t5-v1_1-xxl_encoderonly-fp16.safetensors",
+          "t5xxl_fp8_e4m3fn.safetensors",
+          "umt5-xxl-enc-bf16.safetensors",
+          "umt5_xxl_fp8_e4m3fn_scaled.safetensors"
+        ]
+      },
+      {
+        "id": "31:2:type",
+        "nodeId": "31:2",
+        "nodeType": "CLIPLoader",
+        "nodeTitle": "Load CLIP",
+        "field": "type",
+        "fieldLabel": "type",
+        "label": "Load CLIP / type",
+        "type": "string",
+        "default": "qwen_image",
+        "linked": false,
+        "options": [
+          "stable_diffusion",
+          "stable_cascade",
+          "sd3",
+          "stable_audio",
+          "mochi",
+          "ltxv",
+          "pixart",
+          "cosmos",
+          "lumina2",
+          "wan",
+          "hidream",
+          "chroma",
+          "ace",
+          "omnigen2",
+          "qwen_image",
+          "hunyuan_image",
+          "flux2",
+          "ovis",
+          "longcat_image",
+          "cogvideox",
+          "lens",
+          "pixeldit",
+          "ideogram4",
+          "boogu",
+          "krea2",
+          "joyimage",
+          "mage",
+          "minimax",
+          "yue2",
+          "flux3",
+          "moss_image",
+          "fibo2",
+          "pan2"
+        ]
+      },
+      {
+        "id": "31:2:device",
+        "nodeId": "31:2",
+        "nodeType": "CLIPLoader",
+        "nodeTitle": "Load CLIP",
+        "field": "device",
+        "fieldLabel": "device",
+        "label": "Load CLIP / device",
+        "type": "string",
+        "default": "default",
+        "linked": false,
+        "options": [
+          "default",
+          "cpu"
+        ]
+      },
+      {
+        "id": "31:3:vae_name",
+        "nodeId": "31:3",
+        "nodeType": "VAELoader",
+        "nodeTitle": "Load VAE",
+        "field": "vae_name",
+        "fieldLabel": "vae_name",
+        "label": "Load VAE / vae_name",
+        "type": "string",
+        "default": "qwen_image_2.1_vae_bf16.safetensors",
+        "linked": false,
+        "options": [
+          "Wan2_1_VAE_bf16.safetensors",
+          "ae.sft",
+          "hunyuan_video_vae_bf16.safetensors",
+          "hunyuan_video_vae_fp32.safetensors",
+          "minimax_h3_audio_vae_fp32.safetensors",
+          "minimax_h3_image_vae_fp16.safetensors",
+          "minimax_h3_video_vae_int8_convrot.safetensors",
+          "qwen_image_2.1_vae_bf16.safetensors",
+          "qwen_image_vae.safetensors",
+          "seedvr2_ema_vae_fp16.safetensors",
+          "wan2.2_vae.safetensors",
+          "wan_2.1_vae.safetensors",
+          "wan_2.1_vae_fp32.safetensors",
+          "taesd",
+          "taesdxl",
+          "pixel_space"
+        ]
+      },
+      {
+        "id": "14:aspect_ratio",
+        "nodeId": "14",
+        "nodeType": "ResolutionSelector",
+        "nodeTitle": "Resolution Selector",
+        "field": "aspect_ratio",
+        "fieldLabel": "aspect_ratio",
+        "label": "Resolution Selector / aspect_ratio",
+        "type": "string",
+        "default": "1:1 (Square)",
+        "linked": false,
+        "options": [
+          "1:1 (Square)",
+          "2:3 (Portrait Photo)",
+          "3:2 (Photo)",
+          "3:4 (Portrait Standard)",
+          "4:3 (Standard)",
+          "9:16 (Portrait Widescreen)",
+          "16:9 (Widescreen)",
+          "21:9 (Ultrawide)"
+        ]
+      },
+      {
+        "id": "14:megapixels",
+        "nodeId": "14",
+        "nodeType": "ResolutionSelector",
+        "nodeTitle": "Resolution Selector",
+        "field": "megapixels",
+        "fieldLabel": "megapixels",
+        "label": "Resolution Selector / megapixels",
+        "type": "number",
+        "default": 1,
+        "linked": false
+      },
+      {
+        "id": "14:multiple",
+        "nodeId": "14",
+        "nodeType": "ResolutionSelector",
+        "nodeTitle": "Resolution Selector",
+        "field": "multiple",
+        "fieldLabel": "multiple",
+        "label": "Resolution Selector / multiple",
+        "type": "integer",
+        "default": 64,
+        "linked": false
+      },
+      {
+        "id": "31:5:prompt",
+        "nodeId": "31:5",
+        "nodeType": "TextEncodeQwenImage21",
+        "nodeTitle": "Text Encode Qwen Image 2.1",
+        "field": "prompt",
+        "fieldLabel": "prompt",
+        "label": "Text Encode Qwen Image 2.1 / prompt",
+        "type": "string",
+        "default": "",
+        "linked": false
+      },
+      {
+        "id": "31:5:negative_prompt",
+        "nodeId": "31:5",
+        "nodeType": "TextEncodeQwenImage21",
+        "nodeTitle": "Text Encode Qwen Image 2.1",
+        "field": "negative_prompt",
+        "fieldLabel": "negative_prompt",
+        "label": "Text Encode Qwen Image 2.1 / negative_prompt",
+        "type": "string",
+        "default": "",
+        "linked": false
+      },
+      {
+        "id": "31:5:resolution",
+        "nodeId": "31:5",
+        "nodeType": "TextEncodeQwenImage21",
+        "nodeTitle": "Text Encode Qwen Image 2.1",
+        "field": "resolution",
+        "fieldLabel": "resolution",
+        "label": "Text Encode Qwen Image 2.1 / resolution",
+        "type": "integer",
+        "default": 0,
+        "linked": false
+      },
+      {
+        "id": "31:4:device",
+        "nodeId": "31:4",
+        "nodeType": "QwenImage21Cache",
+        "nodeTitle": "Qwen Image 2.1 Cache",
+        "field": "device",
+        "fieldLabel": "device",
+        "label": "Qwen Image 2.1 Cache / device",
+        "type": "string",
+        "default": "auto",
+        "linked": false,
+        "options": [
+          "auto",
+          "gpu",
+          "cpu",
+          "off"
+        ]
+      },
+      {
+        "id": "31:4:dtype",
+        "nodeId": "31:4",
+        "nodeType": "QwenImage21Cache",
+        "nodeTitle": "Qwen Image 2.1 Cache",
+        "field": "dtype",
+        "fieldLabel": "dtype",
+        "label": "Qwen Image 2.1 Cache / dtype",
+        "type": "string",
+        "default": "default",
+        "linked": false,
+        "options": [
+          "default",
+          "int8",
+          "int4"
+        ]
+      },
+      {
+        "id": "31:9:width",
+        "nodeId": "31:9",
+        "nodeType": "EmptyLatentImage",
+        "nodeTitle": "Empty Latent Image",
+        "field": "width",
+        "fieldLabel": "width",
+        "label": "Empty Latent Image / width",
+        "type": "integer",
+        "default": null,
+        "linked": true,
+        "linkedTo": [
+          "14",
+          0
+        ]
+      },
+      {
+        "id": "31:9:height",
+        "nodeId": "31:9",
+        "nodeType": "EmptyLatentImage",
+        "nodeTitle": "Empty Latent Image",
+        "field": "height",
+        "fieldLabel": "height",
+        "label": "Empty Latent Image / height",
+        "type": "integer",
+        "default": null,
+        "linked": true,
+        "linkedTo": [
+          "14",
+          1
+        ]
+      },
+      {
+        "id": "31:9:batch_size",
+        "nodeId": "31:9",
+        "nodeType": "EmptyLatentImage",
+        "nodeTitle": "Empty Latent Image",
+        "field": "batch_size",
+        "fieldLabel": "batch_size",
+        "label": "Empty Latent Image / batch_size",
+        "type": "integer",
+        "default": 1,
+        "linked": false
+      },
+      {
+        "id": "31:7:seed",
+        "nodeId": "31:7",
+        "nodeType": "KSampler",
+        "nodeTitle": "KSampler",
+        "field": "seed",
+        "fieldLabel": "seed",
+        "label": "KSampler / seed",
+        "type": "integer",
+        "default": 0,
+        "linked": false
+      },
+      {
+        "id": "31:7:steps",
+        "nodeId": "31:7",
+        "nodeType": "KSampler",
+        "nodeTitle": "KSampler",
+        "field": "steps",
+        "fieldLabel": "steps",
+        "label": "KSampler / steps",
+        "type": "integer",
+        "default": 25,
+        "linked": false
+      },
+      {
+        "id": "31:7:cfg",
+        "nodeId": "31:7",
+        "nodeType": "KSampler",
+        "nodeTitle": "KSampler",
+        "field": "cfg",
+        "fieldLabel": "cfg",
+        "label": "KSampler / cfg",
+        "type": "number",
+        "default": 1,
+        "linked": false
+      },
+      {
+        "id": "31:7:sampler_name",
+        "nodeId": "31:7",
+        "nodeType": "KSampler",
+        "nodeTitle": "KSampler",
+        "field": "sampler_name",
+        "fieldLabel": "sampler_name",
+        "label": "KSampler / sampler_name",
+        "type": "string",
+        "default": "euler",
+        "linked": false,
+        "options": [
+          "euler",
+          "euler_cfg_pp",
+          "euler_ancestral",
+          "euler_ancestral_cfg_pp",
+          "heun",
+          "heunpp2",
+          "exp_heun_2_x0",
+          "exp_heun_2_x0_sde",
+          "dpm_2",
+          "dpm_2_ancestral",
+          "lms",
+          "dpm_fast",
+          "dpm_adaptive",
+          "dpmpp_2s_ancestral",
+          "dpmpp_2s_ancestral_cfg_pp",
+          "dpmpp_sde",
+          "dpmpp_sde_gpu",
+          "dpmpp_2m",
+          "dpmpp_2m_cfg_pp",
+          "dpmpp_2m_sde",
+          "dpmpp_2m_sde_gpu",
+          "dpmpp_2m_sde_heun",
+          "dpmpp_2m_sde_heun_gpu",
+          "dpmpp_3m_sde",
+          "dpmpp_3m_sde_gpu",
+          "ddpm",
+          "lcm",
+          "ipndm",
+          "ipndm_v",
+          "deis",
+          "cfgpp_ud10_ab",
+          "res_multistep",
+          "res_multistep_cfg_pp",
+          "res_multistep_ancestral",
+          "res_multistep_ancestral_cfg_pp",
+          "gradient_estimation",
+          "gradient_estimation_cfg_pp",
+          "er_sde",
+          "seeds_2",
+          "seeds_3",
+          "sa_solver",
+          "sa_solver_pece",
+          "ddim",
+          "uni_pc",
+          "uni_pc_bh2"
+        ]
+      },
+      {
+        "id": "31:7:scheduler",
+        "nodeId": "31:7",
+        "nodeType": "KSampler",
+        "nodeTitle": "KSampler",
+        "field": "scheduler",
+        "fieldLabel": "scheduler",
+        "label": "KSampler / scheduler",
+        "type": "string",
+        "default": "simple",
+        "linked": false,
+        "options": [
+          "simple",
+          "sgm_uniform",
+          "karras",
+          "exponential",
+          "ddim_uniform",
+          "beta",
+          "normal",
+          "linear_quadratic",
+          "kl_optimal"
+        ]
+      },
+      {
+        "id": "31:7:denoise",
+        "nodeId": "31:7",
+        "nodeType": "KSampler",
+        "nodeTitle": "KSampler",
+        "field": "denoise",
+        "fieldLabel": "denoise",
+        "label": "KSampler / denoise",
+        "type": "number",
+        "default": 1,
+        "linked": false
+      },
+      {
+        "id": "9:filename_prefix",
+        "nodeId": "9",
+        "nodeType": "SaveImage",
+        "nodeTitle": "Save Image",
+        "field": "filename_prefix",
+        "fieldLabel": "filename_prefix",
+        "label": "Save Image / filename_prefix",
+        "type": "string",
+        "default": "mivo/qwen_image_2_1_t2i",
+        "linked": false
+      }
+    ],
+    "topology": {
+      "nodes": [
+        {
+          "id": "31:1",
+          "classType": "UNETLoader",
+          "title": "UNETLoader",
+          "pos": [
+            -800,
+            0
+          ],
+          "size": [
+            340,
+            280
+          ],
+          "mode": 0,
+          "subgraph": false
+        },
+        {
+          "id": "31:2",
+          "classType": "CLIPLoader",
+          "title": "CLIPLoader",
+          "pos": [
+            -800,
+            320
+          ],
+          "size": [
+            340,
+            280
+          ],
+          "mode": 0,
+          "subgraph": false
+        },
+        {
+          "id": "31:3",
+          "classType": "VAELoader",
+          "title": "VAELoader",
+          "pos": [
+            -800,
+            640
+          ],
+          "size": [
+            340,
+            280
+          ],
+          "mode": 0,
+          "subgraph": false
+        },
+        {
+          "id": "14",
+          "classType": "ResolutionSelector",
+          "title": "ResolutionSelector",
+          "pos": [
+            -800,
+            960
+          ],
+          "size": [
+            340,
+            280
+          ],
+          "mode": 0,
+          "subgraph": false
+        },
+        {
+          "id": "31:5",
+          "classType": "TextEncodeQwenImage21",
+          "title": "TextEncodeQwenImage21",
+          "pos": [
+            0,
+            0
+          ],
+          "size": [
+            340,
+            280
+          ],
+          "mode": 0,
+          "subgraph": false
+        },
+        {
+          "id": "31:4",
+          "classType": "QwenImage21Cache",
+          "title": "QwenImage21Cache",
+          "pos": [
+            0,
+            320
+          ],
+          "size": [
+            340,
+            280
+          ],
+          "mode": 0,
+          "subgraph": false
+        },
+        {
+          "id": "31:9",
+          "classType": "EmptyLatentImage",
+          "title": "EmptyLatentImage",
+          "pos": [
+            0,
+            640
+          ],
+          "size": [
+            340,
+            280
+          ],
+          "mode": 0,
+          "subgraph": false
+        },
+        {
+          "id": "31:7",
+          "classType": "KSampler",
+          "title": "KSampler",
+          "pos": [
+            440,
+            0
+          ],
+          "size": [
+            340,
+            280
+          ],
+          "mode": 0,
+          "subgraph": false
+        },
+        {
+          "id": "31:8",
+          "classType": "VAEDecode",
+          "title": "VAEDecode",
+          "pos": [
+            840,
+            0
+          ],
+          "size": [
+            340,
+            280
+          ],
+          "mode": 0,
+          "subgraph": false
+        },
+        {
+          "id": "9",
+          "classType": "SaveImage",
+          "title": "SaveImage",
+          "pos": [
+            1240,
+            0
+          ],
+          "size": [
+            340,
+            280
+          ],
+          "mode": 0,
+          "subgraph": false
+        }
+      ],
+      "links": [
+        {
+          "originId": "31:2",
+          "originSlot": 0,
+          "targetId": "31:5",
+          "targetSlot": 0,
+          "type": "CLIP"
+        },
+        {
+          "originId": "31:3",
+          "originSlot": 0,
+          "targetId": "31:5",
+          "targetSlot": 1,
+          "type": "VAE"
+        },
+        {
+          "originId": "31:1",
+          "originSlot": 0,
+          "targetId": "31:4",
+          "targetSlot": 0,
+          "type": "MODEL"
+        },
+        {
+          "originId": "14",
+          "originSlot": 0,
+          "targetId": "31:9",
+          "targetSlot": 0,
+          "type": "INT"
+        },
+        {
+          "originId": "14",
+          "originSlot": 1,
+          "targetId": "31:9",
+          "targetSlot": 1,
+          "type": "INT"
+        },
+        {
+          "originId": "31:4",
+          "originSlot": 0,
+          "targetId": "31:7",
+          "targetSlot": 0,
+          "type": "MODEL"
+        },
+        {
+          "originId": "31:5",
+          "originSlot": 0,
+          "targetId": "31:7",
+          "targetSlot": 1,
+          "type": "CONDITIONING"
+        },
+        {
+          "originId": "31:5",
+          "originSlot": 1,
+          "targetId": "31:7",
+          "targetSlot": 2,
+          "type": "CONDITIONING"
+        },
+        {
+          "originId": "31:9",
+          "originSlot": 0,
+          "targetId": "31:7",
+          "targetSlot": 3,
+          "type": "LATENT"
+        },
+        {
+          "originId": "31:7",
+          "originSlot": 0,
+          "targetId": "31:8",
+          "targetSlot": 0,
+          "type": "LATENT"
+        },
+        {
+          "originId": "31:3",
+          "originSlot": 0,
+          "targetId": "31:8",
+          "targetSlot": 1,
+          "type": "VAE"
+        },
+        {
+          "originId": "31:8",
+          "originSlot": 0,
+          "targetId": "9",
+          "targetSlot": 0,
+          "type": "IMAGE"
+        }
+      ],
+      "source": "ui_workflow"
+    },
+    "outputNodeId": "9"
+  }
+}

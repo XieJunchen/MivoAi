@@ -58,6 +58,7 @@ def _template(path: Path, payload: object) -> WorkflowTemplate:
         input_catalog=tuple(_dict_items(workflow.get("inputCatalog"))),
         topology=_optional_dict(workflow.get("topology")),
         output_node_id=_required_text(workflow, "outputNodeId"),
+        replaces_fingerprints=tuple(payload.get("replacesFingerprints") or ()),
     )
 
 

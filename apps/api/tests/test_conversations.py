@@ -5,10 +5,12 @@ import pytest
 from fastapi.testclient import TestClient
 from starlette.websockets import WebSocketDisconnect
 
+from app.adapters.codex.app_server import CodexAppServerClient
 from app.adapters.persistence.database import Database
 from app.adapters.persistence.sqlite.conversations import (
     ConversationRepository,
 )
+from app.delivery.agent.media_tools import media_dynamic_tool_specs
 from app.main import create_app
 from app.modules.conversations.application import (
     derive_conversation_title,
@@ -183,6 +185,57 @@ def test_model_runtime_change_creates_a_new_codex_thread(tmp_path) -> None:
         "第一模型",
         "第二模型",
     ]
+
+
+def test_tool_upgrade_migrates_existing_chat_and_restores_creative_context(tmp_path) -> None:
+    contract = CodexAppServerClient(
+        tmp_path / "codex", tmp_path / "workspace", tmp_path / "protocol.log",
+        protocol_logging_enabled=False,
+        dynamic_tools=[
+            tool for tool in media_dynamic_tool_specs() if "drama_canvas" not in tool["name"]
+        ],
+    )
+
+    class ToolAwareCodex(FakeCodexClient):
+        def __init__(self):
+            super().__init__()
+            self.inputs = []
+
+        def runtime_signature(self):
+            return contract.runtime_signature()
+
+        async def chat(self, message, thread_id, **kwargs):
+            self.inputs.append(message)
+            async for event in super().chat(message, thread_id, **kwargs):
+                yield event
+
+    codex = ToolAwareCodex()
+    app = create_app(codex, database_path=tmp_path / "tool-upgrade.db")
+    with TestClient(app) as client:
+        conversation_id = client.post(
+            "/api/conversations", json={"projectId": "drama-1", "scope": "global"}
+        ).json()["id"]
+        first_prompt = "五视图版，正面、背面、左侧、右侧和面部特写，统一服装。"
+        assert send_turn(client, conversation_id, {
+            "message": first_prompt, "clientMessageId": "before-upgrade",
+        })[-1]["type"] == "done"
+        contract.dynamic_tools = media_dynamic_tool_specs()
+        assert send_turn(client, conversation_id, {
+            "message": "是，创建生图卡片", "clientMessageId": "after-upgrade",
+        })[-1]["type"] == "done"
+        assert codex.threads_created == 2
+        assert first_prompt in codex.inputs[-1]
+        assert codex.inputs[-1].count("是，创建生图卡片") == 1
+        assert "运行时升级前的会话历史" in codex.inputs[-1]
+        assert send_turn(client, conversation_id, {
+            "message": "继续", "clientMessageId": "stable-contract",
+        })[-1]["type"] == "done"
+        assert codex.threads_created == 2
+        assert codex.inputs[-1] == "继续"
+        history = client.get(f"/api/conversations/{conversation_id}/messages").json()
+        assert [m["content"] for m in history["messages"] if m["role"] == "user"] == [
+            first_prompt, "是，创建生图卡片", "继续",
+        ]
 
 
 def test_drama_context_produces_clean_conversation_title() -> None:

@@ -1,5 +1,6 @@
 import asyncio
 import json
+from types import SimpleNamespace
 
 from app.adapters.persistence.database import Database
 from app.adapters.persistence.sqlite.media_generation import (
@@ -9,8 +10,9 @@ from app.adapters.persistence.sqlite.workflows import (
     ComfyWorkflowRepository,
 )
 from app.modules.media_generation.application import GenerationService
-from app.modules.workflows.application import _workflow_test_values
+from app.modules.workflows.application import WorkflowService, _workflow_test_values
 from app.modules.workflows.domain import ComfyWorkflowRecord
+from app.shared.errors import ProviderConfigurationError
 from app.shared.model_routing import MediaModelRoute
 
 
@@ -46,6 +48,100 @@ def test_delete_imported_workflow_removes_unused_model(tmp_path) -> None:
             "SELECT id FROM models WHERE id = 'model-delete'"
         ).fetchone() is None
     database.close()
+
+
+def test_workflow_test_inputs_survive_database_reload(tmp_path) -> None:
+    database = Database(tmp_path / "workflow-test-inputs.db")
+    repository = ComfyWorkflowRepository(database)
+    with database.transaction() as connection:
+        connection.execute(
+            """
+            INSERT INTO models
+                (id, provider_id, model_key, name, capabilities_json,
+                 execution_mode, enabled, integration_status, config_json)
+            VALUES ('model-test-inputs', 'comfyui', 'workflow:test-inputs',
+                    'Test inputs', '[\"image_generation\"]', 'sync', 0,
+                    'testing', '{}')
+            """
+        )
+        connection.execute(
+            """
+            INSERT INTO comfy_workflows
+                (id, source_filename, name, capability, status,
+                 api_graph_json, bindings_json, parameter_schema_json,
+                 input_catalog_json, topology_json, output_node_id, model_id)
+            VALUES ('workflow-test-inputs', 'test-inputs.json', 'Test inputs',
+                    'image_generation', 'untested', '{}', '{}', '[]', '[]',
+                    '{}', '1', 'model-test-inputs')
+            """
+        )
+
+    repository.save_test_inputs(
+        "workflow-test-inputs",
+        prompt="portrait in a rainy city",
+        asset_ids=["asset-one", "asset-two"],
+    )
+    record = repository.get("workflow-test-inputs")
+
+    assert record is not None
+    assert record.test_prompt == "portrait in a rainy city"
+    assert record.test_asset_ids == ["asset-one", "asset-two"]
+    database.close()
+
+
+def test_testing_workflow_does_not_enable_it_before_user_action(tmp_path) -> None:
+    database = Database(tmp_path / "workflow-tested.db")
+    repository = ComfyWorkflowRepository(database)
+    with database.transaction() as connection:
+        connection.execute(
+            """
+            INSERT INTO models
+                (id, provider_id, model_key, name, capabilities_json,
+                 execution_mode, enabled, integration_status, config_json)
+            VALUES ('model-tested', 'comfyui', 'workflow:tested', 'Tested',
+                    '[\"image_generation\"]', 'sync', 0, 'testing', '{}')
+            """
+        )
+        connection.execute(
+            """
+            INSERT INTO comfy_workflows
+                (id, source_filename, name, capability, status,
+                 api_graph_json, bindings_json, parameter_schema_json,
+                 input_catalog_json, topology_json, output_node_id, model_id)
+            VALUES ('workflow-tested', 'tested.json', 'Tested',
+                    'image_generation', 'untested', '{}', '{}', '[]', '[]',
+                    '{}', '1', 'model-tested')
+            """
+        )
+
+    repository.save_test_result(
+        "workflow-tested", asset_id="asset-result", message="ok", success=True
+    )
+    record = repository.get("workflow-tested")
+    with database.transaction() as connection:
+        model = connection.execute(
+            "SELECT enabled, integration_status FROM models WHERE id = 'model-tested'"
+        ).fetchone()
+
+    assert record is not None and record.status == "tested"
+    assert model["enabled"] == 0
+    assert model["integration_status"] == "ready"
+    database.close()
+
+
+def test_unverified_workflow_cannot_be_enabled() -> None:
+    class Repository:
+        def get(self, workflow_id: str):
+            return SimpleNamespace(status="untested")
+
+    service = WorkflowService(Repository(), None, None)
+
+    try:
+        service.set_enabled("workflow-unverified", True)
+    except ProviderConfigurationError as error:
+        assert str(error) == "请先测试通过工作流，再启用模型"
+    else:
+        raise AssertionError("an untested workflow must not be enabled")
 
 
 def test_normalize_standard_utility_workflow_capabilities(tmp_path) -> None:
@@ -187,6 +283,15 @@ def test_workflow_test_values_include_saved_dimension_defaults() -> None:
                 "default": "16:9",
                 "semanticKey": "aspectRatio",
             },
+            {
+                "key": "resolution",
+                "label": "分辨率",
+                "type": "number",
+                "required": True,
+                "default": 1,
+                "semanticKey": "resolution",
+                "max": 4,
+            },
         ],
         input_catalog=[
             {
@@ -198,6 +303,12 @@ def test_workflow_test_values_include_saved_dimension_defaults() -> None:
                 "field": "megapixels",
                 "fieldLabel": "像素",
                 "default": 4,
+            },
+            {
+                "field": "resolution_steps",
+                "fieldLabel": "resolution_steps",
+                "semanticKey": "resolution",
+                "default": 32,
             },
         ],
         topology={},
@@ -212,7 +323,7 @@ def test_workflow_test_values_include_saved_dimension_defaults() -> None:
     assert values["prompt"] == "test prompt"
     assert values["width"] == 1344
     assert values["aspectRatio"] == "16:9"
-    assert values["resolution"] == 4
+    assert values["resolution"] == 1
 
 
 def test_interrupted_tasks_are_failed_on_service_restart(tmp_path) -> None:

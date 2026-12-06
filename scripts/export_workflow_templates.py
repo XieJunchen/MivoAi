@@ -9,16 +9,7 @@ import sqlite3
 from pathlib import Path
 
 SPECS = (
-    {
-        "slug": "minimax_h3_image_t2i",
-        "source": "MiniMax文生图.json",
-        "default_for": "image",
-    },
-    {
-        "slug": "minimax_h3_image_multiref",
-        "source": "mivo_std_minimax_h3_image_multiref.json",
-        "default_for": None,
-    },
+    # Image templates are reproducibly built by build_image_workflows.py.
     {
         "slug": "minimax_h3_video_t2v",
         "source": "mivo_std_minimax_h3_video_t2v.json",

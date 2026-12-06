@@ -1157,7 +1157,7 @@ function DramaGraph({
           edgeTypes={edgeTypes}
           colorMode={theme}
           minZoom={0.18}
-          maxZoom={2}
+          maxZoom={4}
           defaultViewport={viewport}
           fitView={!viewport}
           fitViewOptions={fitOptions}

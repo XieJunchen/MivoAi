@@ -8,6 +8,8 @@ export type WorkflowCatalogItem = {
   modelId: string | null;
   testAssetId: string | null;
   testMessage: string | null;
+  testPrompt?: string;
+  testAssetIds?: string[];
   parameters: WorkflowParameter[];
 };
 

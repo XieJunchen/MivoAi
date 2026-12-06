@@ -7,8 +7,8 @@ from app.delivery.http.schemas.media_processing import (
     AudioNormalizeRequest,
     AudioTranscriptionRequest,
     SpeechSynthesisRequest,
-    VideoUpscaleRequest,
     VideoExtractionRequest,
+    VideoUpscaleRequest,
 )
 from app.modules.media_processing import MediaProcessingService
 
