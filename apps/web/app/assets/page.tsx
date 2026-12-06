@@ -1,5 +1,5 @@
-import { AssetLibraryView } from "../_components/assets/AssetLibraryView";
+import { MivoAssetLibrary } from "../_studio/mivoAssetLibrary";
 
 export default function AssetsPage() {
-  return <AssetLibraryView />;
+  return <MivoAssetLibrary />;
 }

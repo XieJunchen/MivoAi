@@ -5,6 +5,7 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Protocol
 
+from app.modules.drama.canvas import CanvasSnapshot
 from app.modules.drama.domain import (
     DramaAudioMix,
     DramaDocument,
@@ -373,6 +374,12 @@ class DramaProjectRepositoryPort(Protocol):
 
 class DramaWorkspacePort(Protocol):
     def ensure(self, project_id: str) -> Path: ...
+
+    def read_canvas(self, project_id: str) -> CanvasSnapshot: ...
+
+    def save_canvas(
+        self, project_id: str, canvas: CanvasSnapshot, expected_revision: int | None
+    ) -> CanvasSnapshot: ...
 
 
 class DramaTimelineRendererPort(Protocol):

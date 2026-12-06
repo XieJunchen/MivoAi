@@ -15,6 +15,7 @@ import {
   WandSparkles,
   X,
 } from "lucide-react";
+import Link from "next/link";
 import { useEffect, useState } from "react";
 import type { DramaDocumentKind } from "../../_features/drama/types";
 import { dramaStages as stages } from "../../_features/drama/productionStages";
@@ -59,8 +60,11 @@ const documentKindByStage: Partial<Record<string, DramaDocumentKind>> = {
   script: "script",
 };
 
-export function DramaWorkbench() {
-  const drama = useDramaProjects();
+export function DramaWorkbench({ initialProjectId, initialStage }: {
+  initialProjectId?: string;
+  initialStage?: string;
+}) {
+  const drama = useDramaProjects(initialProjectId);
   const documents = useDramaDocuments(drama.project?.id ?? null);
   const production = useDramaProduction(drama.project?.id ?? null);
   const [idea, setIdea] = useState("");
@@ -68,7 +72,8 @@ export function DramaWorkbench() {
   const [style, setStyle] = useState(styles[0]);
   const [creating, setCreating] = useState(false);
   const [draftContent, setDraftContent] = useState("");
-  const [viewMode, setViewMode] = useState<"canvas" | "flow">("canvas");
+  const [viewMode, setViewMode] = useState<"canvas" | "flow">(initialStage ? "flow" : "canvas");
+  const [stageOverride, setStageOverride] = useState(initialStage);
   const [targetShotId, setTargetShotId] = useState<string | null>(null);
   const [workspaceVersion, setWorkspaceVersion] = useState(0);
   const [canvasScope, setCanvasScope] = useState<"global" | "episode">(
@@ -85,7 +90,7 @@ export function DramaWorkbench() {
     episodeTitle: string | null;
   }>({ scope: "global", episodeId: null, episodeTitle: null });
   const project = drama.project;
-  const activeStage = project?.activeStage ?? stages[0].id;
+  const activeStage = stageOverride ?? project?.activeStage ?? stages[0].id;
   const selected =
     stages.find((stage) => stage.id === activeStage) ?? stages[0];
   const Icon = selected.icon;
@@ -183,7 +188,8 @@ export function DramaWorkbench() {
   function openCanvasStage(stage: string) {
     if (!project) return;
     setViewMode("flow");
-    if (stage !== activeStage) {
+    setStageOverride(undefined);
+    if (stage !== project.activeStage) {
       void drama.updateStage(project.id, stage);
     }
   }
@@ -208,8 +214,9 @@ export function DramaWorkbench() {
 
   function selectStageScope(stageId: string) {
     setViewMode("flow");
-    if (stageId !== activeStage) {
-      void drama.updateStage(project?.id ?? "", stageId);
+    setStageOverride(undefined);
+    if (project && stageId !== project.activeStage) {
+      void drama.updateStage(project.id, stageId);
     }
     setAgentContext({
       scope: "stage",
@@ -227,6 +234,7 @@ export function DramaWorkbench() {
 
   return (
     <main className="drama-studio-page">
+      <Link href="/drama" className="drama-production-back">返回项目画布</Link>
       <h1 className="visually-hidden">短剧制作</h1>
       {!project || creating ? (
         <>
@@ -575,7 +583,7 @@ export function DramaWorkbench() {
                             void documents.approve(activeDocument.id)
                           }
                           onNext={() =>
-                            void drama.updateStage(project.id, "assets")
+                            openCanvasStage("assets")
                           }
                         />
                       ) : (

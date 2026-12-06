@@ -10,6 +10,7 @@ from typing import Any
 
 from app.modules.assets import AssetService
 from app.modules.drama import DramaProjectService
+from app.modules.drama.canvas import CanvasSnapshot
 from app.modules.media_generation import (
     CreateGenerationCommand,
     GenerationService,
@@ -17,6 +18,7 @@ from app.modules.media_generation import (
 from app.modules.media_processing import MediaProcessingService
 from app.modules.providers import ProviderService
 from app.shared.errors import ProviderConfigurationError
+from app.shared.model_invocation import MEDIA_CAPABILITIES, REFERENCE_MODALITIES
 
 
 def media_dynamic_tool_specs() -> list[dict[str, Any]]:
@@ -57,14 +59,7 @@ def media_dynamic_tool_specs() -> list[dict[str, Any]]:
                 "properties": {
                     "capability": {
                         "type": "string",
-                        "enum": [
-                            "image_generation",
-                            "image_processing",
-                            "video_generation",
-                            "video_processing",
-                            "audio_processing",
-                            "transcription",
-                        ],
+                        "enum": list(MEDIA_CAPABILITIES),
                         "description": "Optional capability filter.",
                     }
                 },
@@ -100,7 +95,7 @@ def media_dynamic_tool_specs() -> list[dict[str, Any]]:
             "description": (
                 "Submit a durable image, video or audio processing task using a model "
                 "returned by zaojing_discover_media_models. Reference asset IDs are "
-                "passed as modality arrays; never pass ComfyUI node IDs. The tool "
+                "passed under references by modality. The tool "
                 "waits briefly and returns a task ID plus any completed results."
             ),
             "inputSchema": {
@@ -110,16 +105,17 @@ def media_dynamic_tool_specs() -> list[dict[str, Any]]:
                     "modelId": {"type": "string"},
                     "taskType": {
                         "type": "string",
-                        "enum": [
-                            "image_generation",
-                            "image_processing",
-                            "video_generation",
-                            "video_processing",
-                            "audio_processing",
-                            "transcription",
-                        ],
+                        "enum": list(MEDIA_CAPABILITIES),
                     },
                     "prompt": {"type": "string"},
+                    "references": {
+                        "type": "object",
+                        "properties": {
+                            modality: {"type": "array", "items": {"type": "string"}}
+                            for modality in REFERENCE_MODALITIES
+                        },
+                        "additionalProperties": False,
+                    },
                     "images": {
                         "type": "array",
                         "items": {"type": "string"},
@@ -306,6 +302,63 @@ def media_dynamic_tool_specs() -> list[dict[str, Any]]:
                     "projectId": {"type": "string"},
                 },
                 "required": ["projectId"],
+                "additionalProperties": False,
+            },
+        },
+        {
+            "type": "function",
+            "name": "zaojing_get_drama_canvas",
+            "description": (
+                "Read the latest complete canvas snapshot for a short-drama "
+                "project, including every node, node parameter, edge and viewport. "
+                "Always call this immediately before editing the canvas and use "
+                "its revision in zaojing_update_drama_canvas."
+            ),
+            "inputSchema": {
+                "type": "object",
+                "properties": {"projectId": {"type": "string"}},
+                "required": ["projectId"],
+                "additionalProperties": False,
+            },
+        },
+        {
+            "type": "function",
+            "name": "zaojing_update_drama_canvas",
+            "description": (
+                "Replace the complete canvas snapshot for a project. You can "
+                "create, edit, reposition or remove any node, edit all node data "
+                "and generation parameters, change edges and update the viewport. "
+                "First read the latest snapshot, preserve all unrelated data, "
+                "then submit its revision to prevent overwriting concurrent edits."
+            ),
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "projectId": {"type": "string"},
+                    "revision": {"type": "integer", "minimum": 0},
+                    "version": {"type": "integer", "minimum": 1, "maximum": 100},
+                    "nodes": {
+                        "type": "array",
+                        "maxItems": 5000,
+                        "items": {
+                            "type": "object",
+                            "additionalProperties": True,
+                        },
+                    },
+                    "edges": {
+                        "type": "array",
+                        "maxItems": 10000,
+                        "items": {
+                            "type": "object",
+                            "additionalProperties": True,
+                        },
+                    },
+                    "viewport": {
+                        "type": "object",
+                        "additionalProperties": {"type": "number"},
+                    },
+                },
+                "required": ["projectId", "revision", "nodes", "edges", "viewport"],
                 "additionalProperties": False,
             },
         },
@@ -1395,6 +1448,23 @@ class AgentMediaToolService:
                         )
                     }
                 )
+            if tool == "zaojing_get_drama_canvas":
+                snapshot = self._require_drama().read_canvas(
+                    str(arguments["projectId"])
+                )
+                return self._result({"canvas": self._canvas_data(snapshot)})
+            if tool == "zaojing_update_drama_canvas":
+                snapshot = CanvasSnapshot(
+                    version=int(arguments.get("version") or 1),
+                    revision=int(arguments["revision"]),
+                    nodes=list(arguments["nodes"]),
+                    edges=list(arguments["edges"]),
+                    viewport=dict(arguments["viewport"]),
+                )
+                saved = self._require_drama().save_canvas(
+                    str(arguments["projectId"]), snapshot, snapshot.revision
+                )
+                return self._result({"canvas": self._canvas_data(saved)})
             if tool == "zaojing_get_drama_series":
                 return self._result(
                     {
@@ -1906,7 +1976,8 @@ class AgentMediaToolService:
                             continue
                         slot_parameters = dict(parameters)
                         if task_type == "video_generation":
-                            slot_parameters["duration"] = shot[
+                            slot_parameters.pop("duration", None)
+                            slot_parameters["durationSeconds"] = shot[
                                 "durationSeconds"
                             ]
                             input_images = (
@@ -2007,17 +2078,7 @@ class AgentMediaToolService:
             capabilities = list(model.get("capabilities") or [])
             if capability and capability not in capabilities:
                 continue
-            if not any(
-                item in capabilities
-                for item in (
-                    "image_generation",
-                    "image_processing",
-                    "video_generation",
-                    "video_processing",
-                    "audio_processing",
-                    "transcription",
-                )
-            ):
+            if not set(capabilities).intersection(MEDIA_CAPABILITIES):
                 continue
             item = {
                 "id": model["id"],
@@ -2095,47 +2156,15 @@ class AgentMediaToolService:
         return {"success": True, "files": files}
 
     async def _generate(self, arguments: dict[str, Any]) -> dict[str, Any]:
-        task_type = str(arguments["taskType"])
-        if task_type not in {
-            "image_generation",
-            "image_processing",
-            "video_generation",
-            "video_processing",
-            "audio_processing",
-            "transcription",
-        }:
-            return self._failure(
-                "taskType 必须是 image_generation、image_processing、video_generation、"
-                "video_processing、audio_processing 或 transcription"
-            )
-        images = [str(value) for value in arguments.get("images") or []]
-        videos = [str(value) for value in arguments.get("videos") or []]
-        audios = [str(value) for value in arguments.get("audios") or []]
-        files = [str(value) for value in arguments.get("files") or []]
-        prompt = str(arguments.get("prompt") or "")
-        parameters = dict(arguments.get("parameters") or {})
-        command = CreateGenerationCommand(
-            provider_id=str(arguments["providerId"]),
-            model_id=str(arguments["modelId"]),
-            task_type=task_type,
-            prompt=prompt,
-            session_id=None,
-            turn_id=None,
-            input_asset_ids=images,
-            reference_asset_ids={
-                "image": images,
-                "video": videos,
-                "audio": audios,
-                "file": files,
-            },
-            parameters=parameters,
+        command = CreateGenerationCommand.from_payload(
+            arguments,
             client_request_id=f"agent-{uuid.uuid4()}",
             raw_request={"agentTool": "zaojing_generate_media", **arguments},
         )
         task = await self._generation.create(command)
         task = await self._wait_for_task(
             str(task["id"]),
-            int(arguments.get("waitSeconds") or 15),
+            int(arguments.get("waitSeconds", 15)),
         )
         return self._task_result(task)
 
@@ -2300,6 +2329,16 @@ class AgentMediaToolService:
             "success": task.get("status") not in {"failed", "canceled"},
             "contentItems": content_items,
             "task": data,
+        }
+
+    @staticmethod
+    def _canvas_data(snapshot: CanvasSnapshot) -> dict[str, Any]:
+        return {
+            "version": snapshot.version,
+            "revision": snapshot.revision,
+            "nodes": snapshot.nodes,
+            "edges": snapshot.edges,
+            "viewport": snapshot.viewport,
         }
 
     @staticmethod

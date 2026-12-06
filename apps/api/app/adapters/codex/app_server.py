@@ -13,6 +13,7 @@ import os
 import subprocess
 from collections import deque
 from collections.abc import AsyncIterator, Awaitable, Callable
+from contextlib import suppress
 from pathlib import Path
 from typing import Any
 
@@ -21,6 +22,13 @@ from app.modules.conversations.events import CodexEvent
 from app.shared.errors import AppServerError
 from app.shared.protocol_logging import create_protocol_logger, redact_protocol_value
 from app.shared.windows_environment import refresh_windows_user_environment
+
+THREAD_CONFIG = {
+    "features.shell_tool": False,
+    "web_search": "disabled",
+    "mcp_servers.node_repl.enabled": False,
+}
+DISABLED_PLUGIN_IDS = ["unified-computer-use@openai-bundled"]
 
 
 class CodexAppServerClient:
@@ -234,7 +242,8 @@ class CodexAppServerClient:
                 "environments": [],
                 "runtimeWorkspaceRoots": workspace_roots,
                 "selectedCapabilityRoots": [],
-                "config": {"features.shell_tool": False, "web_search": "disabled"},
+                "disabledPluginIds": DISABLED_PLUGIN_IDS,
+                "config": THREAD_CONFIG,
                 "dynamicTools": self.dynamic_tools,
                 "serviceName": "zaojing_web",
                 "developerInstructions": (
@@ -246,6 +255,11 @@ class CodexAppServerClient:
                     "参数要按发现的语义键组装，禁止向用户索要 ComfyUI 节点 ID。完成选择"
                     "后调用 zaojing_generate_media，必要时用 zaojing_get_media_task 等待"
                     "任务和读取结果。不要只给操作建议，能执行时应主动执行。"
+                    "短剧画布也属于可直接操作的项目状态。用户要求读取或修改画布时，先调用"
+                    "zaojing_get_drama_canvas 获取完整最新快照，再用"
+                    "zaojing_update_drama_canvas 提交节点、节点参数、连线和视口的完整快照，"
+                    "保留未修改的数据并携带刚读取的 revision。画布工具会校验节点与连线，"
+                    "revision 冲突时重新读取并基于最新快照重试。画布编辑不需要额外审批。"
                 ),
             },
         )
@@ -282,12 +296,16 @@ class CodexAppServerClient:
                     "sandbox": "read-only",
                     "approvalPolicy": "never",
                     "cwd": str((active_cwd or self.workspace).resolve()),
+                    "config": THREAD_CONFIG,
+                    "disabledPluginIds": DISABLED_PLUGIN_IDS,
                 },
             )
             self._loaded_threads.add(thread_id)
 
         queue: asyncio.Queue[dict[str, Any]] = asyncio.Queue()
         self._subscribers.setdefault(active_thread_id, set()).add(queue)
+        turn_id: str | None = None
+        terminal_received = False
         try:
             result = await self.request(
                 "turn/start",
@@ -310,15 +328,32 @@ class CodexAppServerClient:
                 if normalized:
                     yield normalized
                     if normalized["type"] in {"done", "error"}:
+                        terminal_received = True
                         break
         except TimeoutError as exc:
-            raise AppServerError("等待 Codex 回复超时") from exc
+            raise AppServerError(
+                "Codex 超过 180 秒没有返回新事件，当前回合已中断，请重试"
+            ) from exc
         finally:
+            if turn_id and not terminal_received:
+                await self._interrupt_turn(active_thread_id, turn_id)
             subscribers = self._subscribers.get(active_thread_id)
             if subscribers:
                 subscribers.discard(queue)
                 if not subscribers:
                     self._subscribers.pop(active_thread_id, None)
+
+    async def _interrupt_turn(
+        self,
+        thread_id: str,
+        turn_id: str,
+    ) -> None:
+        with suppress(Exception):
+            await self.request(
+                "turn/interrupt",
+                {"threadId": thread_id, "turnId": turn_id},
+                timeout=5,
+            )
 
     @staticmethod
     def _normalize_turn_event(

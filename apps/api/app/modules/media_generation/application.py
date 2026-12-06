@@ -3,7 +3,11 @@
 from __future__ import annotations
 
 import asyncio
+import logging
+import time
 import uuid
+from contextvars import copy_context
+from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
@@ -15,7 +19,15 @@ from app.modules.media_generation.ports import (
     MediaProviderGateway,
 )
 from app.shared.errors import ProviderConfigurationError
+from app.shared.model_invocation import (
+    MEDIA_CAPABILITIES,
+    REFERENCE_MODALITIES,
+    ModelInvocation,
+)
 from app.shared.model_routing import MediaModelRoute, TextModelRoute
+from app.shared.tracing import current_trace_id, log_event, set_trace_id, valid_trace_id
+
+logger = logging.getLogger(__name__)
 
 
 class GenerationService:
@@ -55,11 +67,9 @@ class GenerationService:
             model_id=route.model_id,
             prompt=prompt,
             original_request=original_request,
-            normalized_request={
-                "providerId": route.provider_id,
-                "modelId": route.model_id,
-                "taskType": "text",
-            },
+            normalized_request=ModelInvocation(
+                route.provider_id, route.model_id, "text", prompt
+            ).snapshot(),
             client_request_id=client_request_id,
         )
 
@@ -87,17 +97,13 @@ class GenerationService:
         route = self._providers.resolve_media_model(
             command.provider_id, command.model_id, command.task_type
         )
+        _validate_required_prompt(command, route)
         request_id = command.client_request_id or str(uuid.uuid4())
-        normalized = {
-            "providerId": route.provider_id,
-            "modelId": route.id,
-            "modelKey": route.model_key,
-            "taskType": command.task_type,
-            "prompt": command.prompt,
-            "inputAssetIds": command.input_asset_ids,
-            "references": command.reference_asset_ids,
-            "parameters": command.parameters,
-        }
+        normalized = replace(
+            command, provider_id=route.provider_id, model_id=route.id,
+        ).snapshot()
+        trace_id = current_trace_id() or uuid.uuid4().hex
+        normalized["traceId"] = trace_id
         task_id = self._repository.create(
             session_id=command.session_id,
             turn_id=command.turn_id,
@@ -112,7 +118,20 @@ class GenerationService:
             status="pending",
         )
         self._repository.update_status(task_id, status="queued", progress=0)
-        asyncio.create_task(self._execute(task_id, command, route))
+        context = copy_context()
+        context.run(set_trace_id, trace_id)
+        context.run(
+            log_event,
+            logger,
+            logging.INFO,
+            "generation.task.queued",
+            task_id=task_id,
+            task_type=command.task_type,
+            provider_id=route.provider_id,
+            model_id=route.id,
+            client_request_id=request_id,
+        )
+        asyncio.create_task(self._execute(task_id, command, route), context=context)
         return self._task_view(task_id)
 
     def get(self, task_id: str) -> dict[str, object]:
@@ -168,13 +187,16 @@ class GenerationService:
                     completed=True,
                 )
                 continue
+            context = copy_context()
+            context.run(set_trace_id, _task_trace_id(task) or uuid.uuid4().hex)
             asyncio.create_task(
                 self._resume_video_task(
                     task_id,
                     route,
                     provider_task_id,
                     task.get("session_id"),
-                )
+                ),
+                context=context,
             )
             resumed += 1
         return resumed
@@ -186,52 +208,25 @@ class GenerationService:
         if task["status"] not in {"failed", "canceled"}:
             raise ProviderConfigurationError("只有失败或已取消的任务可以重试")
         task_type = str(task["task_type"])
-        if task_type not in {
-            "image_generation",
-            "image_processing",
-            "video_generation",
-            "video_processing",
-            "audio_processing",
-            "transcription",
-        }:
+        if task_type not in MEDIA_CAPABILITIES:
             raise ProviderConfigurationError("该任务类型不能重试")
         normalized = task.get("normalized_request")
         if not isinstance(normalized, dict):
             raise ProviderConfigurationError("任务缺少可重试的规范请求")
-        references = normalized.get("references")
-        parameters = normalized.get("parameters")
-        command = CreateGenerationCommand(
-            provider_id=str(task["provider_id"]),
-            model_id=str(task["model_id"]),
-            task_type=task_type,
-            prompt=str(normalized.get("prompt") or task["prompt"] or ""),
-            session_id=(
-                str(task["session_id"]) if task.get("session_id") else None
-            ),
-            turn_id=None,
-            input_asset_ids=[
-                str(value)
-                for value in normalized.get("inputAssetIds") or []
-            ],
-            reference_asset_ids={
-                str(key): [
-                    str(item) for item in values
-                    if isinstance(item, str) and item
-                ]
-                for key, values in (
-                    references.items()
-                    if isinstance(references, dict)
-                    else []
-                )
-                if isinstance(values, list)
+        original = task.get("original_request")
+        command = CreateGenerationCommand.from_payload(
+            {
+                **normalized,
+                "providerId": task["provider_id"],
+                "modelId": task["model_id"],
+                "taskType": task_type,
+                "prompt": normalized.get("prompt", task["prompt"]),
+                "sessionId": task.get("session_id"),
             },
-            parameters=(
-                dict(parameters) if isinstance(parameters, dict) else {}
-            ),
             client_request_id=f"retry-{uuid.uuid4()}",
             raw_request={
-                "agentTool": "zaojing_retry_media_tasks",
                 "retryOfTaskId": task_id,
+                "origin": original.get("origin") if isinstance(original, dict) else None,
             },
         )
         return await self.create(command)
@@ -264,6 +259,7 @@ class GenerationService:
             if isinstance(original_request, dict)
             else None
         )
+        normalized = task.get("normalized_request")
         return {
             "id": task["id"],
             "sessionId": task["session_id"],
@@ -279,7 +275,13 @@ class GenerationService:
             "resultAssetIds": task["result_asset_ids"],
             "resultAssets": self._result_asset_views(task["result_asset_ids"]),
             "errorMessage": task["error_message"],
+            "traceId": _task_trace_id(task),
             "origin": origin if isinstance(origin, dict) else None,
+            "request": {
+                key: normalized[key]
+                for key in ("references", "parameters")
+                if key in normalized
+            } if isinstance(normalized, dict) else {},
             "createdAt": task["created_at"],
             "updatedAt": task["updated_at"],
             "completedAt": task["completed_at"],
@@ -311,6 +313,16 @@ class GenerationService:
     async def _execute(
         self, task_id: str, command: CreateGenerationCommand, route: MediaModelRoute
     ) -> None:
+        started_at = time.perf_counter()
+        log_event(
+            logger,
+            logging.INFO,
+            "generation.task.started",
+            task_id=task_id,
+            task_type=command.task_type,
+            provider_id=route.provider_id,
+            model_id=route.id,
+        )
         try:
             self._repository.update_status(task_id, status="running", progress=1)
             if command.task_type in {
@@ -324,13 +336,39 @@ class GenerationService:
                 await self._execute_transcription(task_id, command, route)
             else:
                 await self._execute_video(task_id, command, route)
+            log_event(
+                logger,
+                logging.INFO,
+                "generation.task.completed",
+                task_id=task_id,
+                task_type=command.task_type,
+                provider_id=route.provider_id,
+                model_id=route.id,
+                duration_ms=round((time.perf_counter() - started_at) * 1000, 2),
+            )
         except Exception as exc:  # noqa: BLE001 - task errors are persisted
+            logger.exception(
+                "trace_id=%s event=generation.task.exception task_id=%s",
+                current_trace_id() or "-",
+                task_id,
+            )
             self._repository.update_status(
                 task_id,
                 status="failed",
                 error_code="provider_error",
                 error=str(exc),
                 completed=True,
+            )
+            log_event(
+                logger,
+                logging.ERROR,
+                "generation.task.failed",
+                task_id=task_id,
+                task_type=command.task_type,
+                provider_id=route.provider_id,
+                model_id=route.id,
+                duration_ms=round((time.perf_counter() - started_at) * 1000, 2),
+                error=str(exc),
             )
 
     async def _execute_image(
@@ -339,7 +377,7 @@ class GenerationService:
         command: CreateGenerationCommand,
         route: MediaModelRoute,
     ) -> None:
-        request = {"model": route.model_key, "prompt": command.prompt, **command.parameters}
+        request = {"model": route.model_key, **command.parameters, "prompt": command.prompt}
         self._repository.update_request(task_id, request)
         input_paths_by_parameter = self._asset_paths_by_parameter(command, route)
         input_paths = [
@@ -533,6 +571,13 @@ class GenerationService:
         provider_task_id: str,
         session_id: object,
     ) -> None:
+        log_event(
+            logger,
+            logging.INFO,
+            "generation.task.resumed",
+            task_id=task_id,
+            provider_task_id=provider_task_id,
+        )
         try:
             self._repository.update_status(
                 task_id,
@@ -546,6 +591,11 @@ class GenerationService:
                 str(session_id) if session_id else None,
             )
         except Exception as exc:  # noqa: BLE001 - resumed task is durable
+            logger.exception(
+                "trace_id=%s event=generation.task.resume_failed task_id=%s",
+                current_trace_id() or "-",
+                task_id,
+            )
             self._repository.update_status(
                 task_id,
                 status="failed",
@@ -621,18 +671,20 @@ class GenerationService:
             return {
                 "assets": [
                     self._assets.get_content(asset_id)[0]
-                    for asset_id in command.input_asset_ids
+                    for ids in command.references.values()
+                    for asset_id in ids
                 ]
             }
         result: dict[str, list[str]] = {}
-        reference_ids = command.reference_asset_ids
-        for asset_type in {"image", "video", "audio", "file"}:
+        for asset_type in REFERENCE_MODALITIES:
             references = [
                 parameter
                 for parameter in asset_parameters
                 if str(parameter.get("assetType") or "image") == asset_type
             ]
-            remaining = list(reference_ids.get(asset_type) or [])
+            remaining = list(command.references.get(asset_type) or [])
+            if remaining and not references:
+                raise ProviderConfigurationError(f"该模型不支持 {asset_type} 参考素材")
             for position, parameter in enumerate(references):
                 key = str(parameter.get("key") or f"{asset_type}_assets")
                 bindings = parameter.get("bindings")
@@ -654,18 +706,34 @@ class GenerationService:
                     self._assets.get_content(asset_id)[0]
                     for asset_id in (selected or legacy_ids)
                 ]
-        if result:
-            return result
-        for index, parameter in enumerate(asset_parameters):
-            key = str(parameter.get("key") or f"assets_{index}")
-            asset_ids = _asset_ids(command.parameters.get(key))
-            if not asset_ids and index == 0:
-                asset_ids = list(command.input_asset_ids)
-            result[key] = [
-                self._assets.get_content(asset_id)[0]
-                for asset_id in asset_ids
-            ]
         return result
+
+
+def _validate_required_prompt(
+    command: CreateGenerationCommand, route: MediaModelRoute
+) -> None:
+    schema = route.config.get("parameters")
+    if command.prompt.strip() or not isinstance(schema, list):
+        return
+    for parameter in schema:
+        if not isinstance(parameter, dict) or not parameter.get("required"):
+            continue
+        key = str(parameter.get("key") or "")
+        if (parameter.get("semanticKey") or key) != "prompt":
+            continue
+        # The canonical prompt comes from the top-level field. A workflow with
+        # a noncanonical input key can still supply its per-input value.
+        value = command.parameters.get(key) if key != "prompt" else None
+        candidates = (value, parameter.get("default"))
+        if any(isinstance(item, str) and item.strip() for item in candidates):
+            continue
+        raise ProviderConfigurationError("\u8bf7\u8f93\u5165\u63d0\u793a\u8bcd")
+
+
+def _task_trace_id(task: dict[str, object]) -> str | None:
+    normalized = task.get("normalized_request")
+    trace_id = normalized.get("traceId") if isinstance(normalized, dict) else None
+    return valid_trace_id(trace_id) if isinstance(trace_id, str) else None
 
 
 def _asset_ids(value: object) -> list[str]:

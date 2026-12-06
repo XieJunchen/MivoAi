@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, Field
 
 from app.modules.media_generation.commands import CreateGenerationCommand
 
@@ -25,56 +25,17 @@ class GenerationCreate(BaseModel):
     videos: list[str] = Field(default_factory=list, max_length=64)
     audios: list[str] = Field(default_factory=list, max_length=64)
     files: list[str] = Field(default_factory=list, max_length=64)
+    references: dict[str, list[str]] = Field(default_factory=dict)
     parameters: dict[str, object] = Field(default_factory=dict)
+    origin: dict[str, object] | None = None
     client_request_id: str | None = Field(
         default=None, alias="clientRequestId", max_length=120
     )
 
     model_config = {"populate_by_name": True}
 
-    @field_validator("prompt")
-    @classmethod
-    def normalize_prompt(cls, value: str) -> str:
-        return value.strip()
-
-    @field_validator("task_type")
-    @classmethod
-    def validate_task_type(cls, value: str) -> str:
-        allowed = {
-            "image_generation",
-            "image_processing",
-            "video_generation",
-            "video_processing",
-            "audio_processing",
-            "transcription",
-        }
-        if value not in allowed:
-            raise ValueError(
-                "当前仅支持 image_generation、image_processing、video_generation、"
-                "video_processing、audio_processing 和 transcription"
-            )
-        return value
-
     def to_command(self) -> CreateGenerationCommand:
-        images = self.images or self.input_asset_ids
-        return CreateGenerationCommand(
-            provider_id=self.provider_id,
-            model_id=self.model_id,
-            task_type=self.task_type,
-            prompt=self.prompt,
-            session_id=self.session_id,
-            turn_id=self.turn_id,
-            input_asset_ids=images,
-            reference_asset_ids={
-                "image": images,
-                "video": self.videos,
-                "audio": self.audios,
-                "file": self.files,
-            },
-            parameters=self.parameters,
-            client_request_id=self.client_request_id,
-            raw_request=self.model_dump(by_alias=True),
-        )
+        return CreateGenerationCommand.from_payload(self.model_dump(by_alias=True))
 
 
 class GenerationRetryBatch(BaseModel):

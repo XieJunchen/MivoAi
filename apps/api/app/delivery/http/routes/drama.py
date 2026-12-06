@@ -8,6 +8,7 @@ from app.delivery.http.schemas.drama import (
     DramaAssetBinding,
     DramaAssetCandidateUpdate,
     DramaAudioMixUpdate,
+    DramaCanvasSnapshot,
     DramaDocumentCreate,
     DramaDocumentUpdate,
     DramaEntityCreate,
@@ -32,6 +33,7 @@ from app.delivery.http.schemas.drama import (
     DramaSubtitlesUpdate,
 )
 from app.modules.drama import DramaProjectService
+from app.modules.drama.canvas import CanvasSnapshot
 from app.modules.drama.domain import DramaEpisodePlan, DramaSceneContract
 
 
@@ -72,6 +74,15 @@ def create_drama_router(service: DramaProjectService) -> APIRouter:
         if not project:
             raise HTTPException(status_code=404, detail="短剧项目不存在")
         return project
+
+    @router.get("/{project_id}/canvas")
+    def get_canvas(project_id: str):
+        return service.read_canvas(project_id)
+
+    @router.put("/{project_id}/canvas")
+    def save_canvas(project_id: str, payload: DramaCanvasSnapshot):
+        snapshot = CanvasSnapshot(**payload.model_dump(exclude={"revision"}))
+        return service.save_canvas(project_id, snapshot, payload.revision)
 
     @router.get("/{project_id}/documents")
     async def list_documents(project_id: str):

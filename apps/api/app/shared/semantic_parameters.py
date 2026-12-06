@@ -16,6 +16,7 @@ SEMANTIC_KEYS = {
     "seed",
     "count",
     "duration",
+    "durationSeconds",
     "length",
     "fps",
     "quality",

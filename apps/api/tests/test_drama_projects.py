@@ -1,4 +1,6 @@
+import json
 import time
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import replace
 from pathlib import Path
 
@@ -141,6 +143,52 @@ def _complete_episode_plan(
         },
     )
     assert response.status_code == 200
+
+
+def test_canvas_migrates_legacy_workspace_and_rejects_stale_saves(tmp_path) -> None:
+    settings = replace(
+        Settings.from_env(),
+        database_path=tmp_path / "drama.db",
+        drama_workspace=tmp_path / "drama-workspace",
+    )
+    with TestClient(create_app(FakeCodexClient(), settings=settings)) as client:
+        project = client.post("/api/drama/projects", json={"idea": "画布测试"}).json()
+        endpoint = f"/api/drama/projects/{project['id']}/canvas"
+        assert client.get("/api/drama/projects/missing/canvas").status_code == 404
+        assert client.get(endpoint).json()["revision"] == 0
+
+        file = Path(project["workspace"]) / "state" / "canvas.json"
+        file.parent.mkdir()
+        nodes = [
+            {"id": "a", "position": {"x": 20, "y": 30}, "data": {"title": "创意"}},
+            {"id": "b", "position": {"x": 80, "y": 30}},
+        ]
+        legacy = {
+            "version": 1,
+            "nodes": nodes,
+            "edges": [{"id": "a-b", "source": "a", "target": "b"}],
+            "viewport": {"x": 10, "y": -10, "zoom": 0.8},
+        }
+        file.write_text(json.dumps(legacy, ensure_ascii=False), encoding="utf-8")
+        original = client.get(endpoint).json()
+        assert original == {**legacy, "revision": 0}
+        assert client.put(endpoint, json={**original, "nodes": nodes[:1]}).status_code == 422
+        duplicate = {**original, "nodes": [nodes[0], nodes[0]]}
+        assert client.put(endpoint, json=duplicate).status_code == 422
+
+        def move(x):
+            moved = [{**nodes[0], "position": {"x": x, "y": 30}}, nodes[1]]
+            return client.put(endpoint, json={**original, "nodes": moved})
+
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            responses = list(pool.map(move, (150, 200)))
+        assert sorted(response.status_code for response in responses) == [200, 409]
+        saved = next(response.json() for response in responses if response.status_code == 200)
+        assert saved["revision"] == 1
+        assert client.get(endpoint).json() == saved
+        assert json.loads(file.read_text(encoding="utf-8")) == saved
+        assert client.put(endpoint, json={**saved, "revision": 0}).json() == saved
+        assert list(file.parent.iterdir()) == [file]
 
 
 def test_drama_project_lifecycle_and_workspace(tmp_path) -> None:

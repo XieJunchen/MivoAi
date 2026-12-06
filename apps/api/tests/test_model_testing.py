@@ -191,3 +191,67 @@ def test_generation_accepts_provider_neutral_reference_arrays() -> None:
 def test_resolution_tier_resolves_to_workflow_dimensions() -> None:
     assert dimensions_for_resolution("2K", "16:9") == (2752, 1536)
     assert dimensions_for_resolution("1K", "1:1") == (1024, 1024)
+
+
+def test_generation_accepts_canonical_references_and_video_duration():
+    command = GenerationCreate.model_validate(
+        {
+            "providerId": "comfyui",
+            "modelId": "workflow",
+            "taskType": "video_generation",
+            "references": {
+                "image": ["image-1"],
+                "video": ["video-1"],
+                "audio": ["audio-1"],
+            },
+            "parameters": {
+                "aspectRatio": "9:16",
+                "resolution": "2K",
+                "durationSeconds": 6,
+            },
+        }
+    ).to_command()
+
+    assert command.references == {
+        "image": ["image-1"],
+        "video": ["video-1"],
+        "audio": ["audio-1"],
+    }
+    assert command.parameters["durationSeconds"] == 6
+    assert command.snapshot()["references"] == command.references
+
+
+def test_generation_reads_legacy_reference_and_duration_aliases():
+    command = GenerationCreate.model_validate(
+        {
+            "providerId": "comfyui",
+            "modelId": "workflow",
+            "taskType": "video_generation",
+            "inputAssetIds": ["image-1"],
+            "videos": ["video-1"],
+            "parameters": {"duration": 5},
+        }
+    ).to_command()
+
+    assert command.references == {
+        "image": ["image-1"],
+        "video": ["video-1"],
+    }
+    assert command.parameters == {"durationSeconds": 5.0}
+
+
+def test_generation_rejects_conflicting_reference_aliases():
+    import pytest
+
+    from app.shared.errors import ProviderConfigurationError
+
+    with pytest.raises(ProviderConfigurationError, match="冲突"):
+        GenerationCreate.model_validate(
+            {
+                "providerId": "comfyui",
+                "modelId": "workflow",
+                "taskType": "image_generation",
+                "images": ["old-image"],
+                "references": {"image": ["new-image"]},
+            }
+        ).to_command()

@@ -1,5 +1,5 @@
-import { TaskCenterView } from "../_components/tasks/TaskCenterView";
+import { MivoTaskQueue } from "../_studio/mivoTaskQueue";
 
 export default function TasksPage() {
-  return <TaskCenterView />;
+  return <MivoTaskQueue />;
 }

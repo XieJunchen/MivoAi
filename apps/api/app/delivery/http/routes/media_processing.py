@@ -8,6 +8,7 @@ from app.delivery.http.schemas.media_processing import (
     AudioTranscriptionRequest,
     SpeechSynthesisRequest,
     VideoUpscaleRequest,
+    VideoExtractionRequest,
 )
 from app.modules.media_processing import MediaProcessingService
 
@@ -20,6 +21,13 @@ def create_media_processing_router(
     @router.post("/extract-audio")
     async def extract_audio(payload: AudioExtractionRequest):
         return service.extract_audio(payload.video_asset_id)
+
+    @router.post("/extract-video")
+    async def extract_video(payload: VideoExtractionRequest):
+        return service.extract_video_result(
+            payload.video_asset_id,
+            payload.operation,
+        )
 
     @router.get("/tts/voices")
     async def speech_voices():

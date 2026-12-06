@@ -4,10 +4,13 @@ from unittest.mock import AsyncMock, MagicMock
 import pytest
 
 from app.adapters.codex.app_server import (
+    DISABLED_PLUGIN_IDS,
+    THREAD_CONFIG,
     CodexAppServerClient,
     _subprocess_startup_options,
 )
 from app.adapters.codex.runtime import codex_runtime_signature
+from app.shared.errors import AppServerError
 
 
 def test_subprocess_startup_hides_windows_console(monkeypatch) -> None:
@@ -103,6 +106,8 @@ def test_create_thread_uses_project_workspace(monkeypatch, tmp_path) -> None:
     params = request.await_args.args[1]
     assert params["ephemeral"] is False
     assert params["cwd"] == str(tmp_path / "project")
+    assert params["config"]["mcp_servers.node_repl.enabled"] is False
+    assert params["disabledPluginIds"] == DISABLED_PLUGIN_IDS
 
 
 def test_chat_resumes_thread_not_loaded_after_restart(monkeypatch, tmp_path) -> None:
@@ -119,6 +124,7 @@ def test_chat_resumes_thread_not_loaded_after_restart(monkeypatch, tmp_path) -> 
         side_effect=[
             {"thread": {"id": "stale-thread"}},
             {"turn": {"id": "turn-1"}},
+            {},
         ]
     )
     monkeypatch.setattr(client, "request", request)
@@ -132,7 +138,14 @@ def test_chat_resumes_thread_not_loaded_after_restart(monkeypatch, tmp_path) -> 
     asyncio.run(run())
     create_thread.assert_not_awaited()
     assert request.await_args_list[0].args[0] == "thread/resume"
+    assert request.await_args_list[0].args[1]["config"] == THREAD_CONFIG
+    assert (
+        request.await_args_list[0].args[1]["disabledPluginIds"]
+        == DISABLED_PLUGIN_IDS
+    )
     assert request.await_args_list[1].args[0] == "turn/start"
+    assert request.await_args_list[2].args[0] == "turn/interrupt"
+    assert request.await_args_list[2].args[1]["turnId"] == "turn-1"
     params = request.await_args_list[1].args[1]
     assert params["cwd"] == str((tmp_path / "project").resolve())
     assert params["sandboxPolicy"] == {
@@ -142,6 +155,43 @@ def test_chat_resumes_thread_not_loaded_after_restart(monkeypatch, tmp_path) -> 
         "excludeTmpdirEnvVar": False,
         "excludeSlashTmp": False,
     }
+
+
+def test_chat_timeout_interrupts_unfinished_turn(monkeypatch, tmp_path) -> None:
+    client = CodexAppServerClient(
+        tmp_path / "codex",
+        tmp_path / "workspace",
+        tmp_path / "protocol.log",
+        protocol_logging_enabled=False,
+    )
+    monkeypatch.setattr(client, "start", AsyncMock())
+    request = AsyncMock(
+        side_effect=[
+            {"thread": {"id": "thread-1"}},
+            {"turn": {"id": "turn-timeout"}},
+            {},
+        ]
+    )
+    monkeypatch.setattr(client, "request", request)
+    async def timeout_wait(awaitable, *, timeout):
+        awaitable.close()
+        raise TimeoutError
+
+    monkeypatch.setattr(
+        "app.adapters.codex.app_server.asyncio.wait_for",
+        timeout_wait,
+    )
+
+    async def run() -> None:
+        iterator = client.chat("hello", "thread-1", tmp_path / "project")
+        event = await anext(iterator)
+        assert event["turnId"] == "turn-timeout"
+        with pytest.raises(AppServerError, match="180 秒"):
+            await anext(iterator)
+
+    asyncio.run(run())
+    assert request.await_args_list[-1].args[0] == "turn/interrupt"
+    assert request.await_args_list[-1].args[1]["turnId"] == "turn-timeout"
 
 
 def test_start_fails_with_actionable_error_when_host_is_missing(tmp_path) -> None:

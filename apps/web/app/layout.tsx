@@ -3,11 +3,12 @@ import "./globals.css";
 import "./theme.css";
 import "./drama-workspace.css";
 import "./studio-ui.css";
-import { StudioFrame } from "./_components/shell/StudioFrame";
+import "./mivo.css";
+import { MivoShell } from "./_studio/mivoShell";
 
 export const metadata: Metadata = {
-  title: "造境 - Codex 创意 Agent",
-  description: "连接本地 Codex App Server 的创意沟通网站",
+  title: "MivoAi - Agent 创作系统",
+  description: "连接本地 Codex 与 ComfyUI 的多模态创作平台",
 };
 
 export default function RootLayout({
@@ -16,7 +17,7 @@ export default function RootLayout({
   return (
     <html lang="zh-CN">
       <body>
-        <StudioFrame>{children}</StudioFrame>
+        <MivoShell>{children}</MivoShell>
       </body>
     </html>
   );

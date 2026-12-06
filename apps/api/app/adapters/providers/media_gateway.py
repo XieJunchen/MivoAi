@@ -1,28 +1,60 @@
-"""Provider gateway for currently supported media APIs."""
+"""Dispatch media operations to a registered provider adapter."""
 
 from __future__ import annotations
+
+import logging
+from collections.abc import Mapping
 
 from app.adapters.comfyui.client import ComfyUIClient
 from app.adapters.providers.volcengine import (
     VolcengineImageClient,
+    VolcengineMediaAdapter,
     VolcengineVideoClient,
 )
-from app.shared.errors import AppServerError
+from app.modules.media_generation.ports import MediaProviderGateway as MediaAdapter
+from app.shared.errors import ProviderConfigurationError
 from app.shared.model_routing import MediaModelRoute
+from app.shared.tracing import log_event
+
+logger = logging.getLogger(__name__)
 
 
 class MediaProviderGateway:
-    """Adapt resolved routes to concrete vendor media clients."""
+    """Select an adapter using the resolved provider identity."""
 
     def __init__(
         self,
         image_client: VolcengineImageClient | None = None,
         video_client: VolcengineVideoClient | None = None,
         comfyui_client: ComfyUIClient | None = None,
+        *,
+        adapters: Mapping[str, MediaAdapter] | None = None,
     ) -> None:
-        self._image = image_client or VolcengineImageClient()
-        self._video = video_client or VolcengineVideoClient()
-        self._comfyui = comfyui_client or ComfyUIClient()
+        self._adapters: dict[str, MediaAdapter] = {
+            "comfyui": comfyui_client or ComfyUIClient(),
+            "volcengine": VolcengineMediaAdapter(
+                image_client or VolcengineImageClient(),
+                video_client or VolcengineVideoClient(),
+            ),
+            **(adapters or {}),
+        }
+
+    def _adapter(self, route: MediaModelRoute) -> MediaAdapter:
+        adapter = self._adapters.get(route.provider_id)
+        if adapter is None:
+            raise ProviderConfigurationError(
+                f"Media adapter is not registered: {route.provider_id}"
+            )
+        log_event(
+            logger,
+            logging.INFO,
+            "media.gateway.adapter_selected",
+            provider_id=route.provider_id,
+            model_id=route.id,
+            model_key=route.model_key,
+            adapter=type(adapter).__name__,
+        )
+        return adapter
 
     async def generate_image(
         self,
@@ -32,22 +64,8 @@ class MediaProviderGateway:
         input_asset_paths: list[str],
         input_asset_paths_by_parameter: dict[str, list[str]] | None = None,
     ) -> dict[str, object]:
-        if route.provider_id == "comfyui":
-            return await self._comfyui.generate_image(
-                route,
-                prompt,
-                parameters,
-                input_asset_paths,
-                input_asset_paths_by_parameter,
-            )
-        if input_asset_paths:
-            raise AppServerError("当前供应商图片接口尚不支持参考素材")
-        return await self._image.generate(
-            api_key=route.api_key,
-            base_url=route.base_url,
-            model=route.model_key,
-            prompt=prompt,
-            parameters=parameters,
+        return await self._adapter(route).generate_image(
+            route, prompt, parameters, input_asset_paths, input_asset_paths_by_parameter
         )
 
     async def create_video(
@@ -58,22 +76,8 @@ class MediaProviderGateway:
         input_asset_paths: list[str],
         input_asset_paths_by_parameter: dict[str, list[str]] | None = None,
     ) -> dict[str, object]:
-        if route.provider_id == "comfyui":
-            return await self._comfyui.create_video(
-                route,
-                prompt,
-                parameters,
-                input_asset_paths,
-                input_asset_paths_by_parameter,
-            )
-        if input_asset_paths:
-            raise AppServerError("当前供应商视频接口尚不支持参考素材")
-        return await self._video.create(
-            api_key=route.api_key,
-            base_url=route.base_url,
-            model=route.model_key,
-            prompt=prompt,
-            parameters=parameters,
+        return await self._adapter(route).create_video(
+            route, prompt, parameters, input_asset_paths, input_asset_paths_by_parameter
         )
 
     async def generate_audio(
@@ -84,14 +88,8 @@ class MediaProviderGateway:
         input_asset_paths: list[str],
         input_asset_paths_by_parameter: dict[str, list[str]] | None = None,
     ) -> dict[str, object]:
-        if route.provider_id != "comfyui":
-            raise AppServerError("当前供应商尚未接通音频处理能力")
-        return await self._comfyui.generate_audio(
-            route,
-            prompt,
-            parameters,
-            input_asset_paths,
-            input_asset_paths_by_parameter,
+        return await self._adapter(route).generate_audio(
+            route, prompt, parameters, input_asset_paths, input_asset_paths_by_parameter
         )
 
     async def generate_transcription(
@@ -102,29 +100,15 @@ class MediaProviderGateway:
         input_asset_paths: list[str],
         input_asset_paths_by_parameter: dict[str, list[str]] | None = None,
     ) -> dict[str, object]:
-        if route.provider_id != "comfyui":
-            raise AppServerError("当前供应商尚未接通语音转写能力")
-        return await self._comfyui.generate_transcription(
-            route,
-            prompt,
-            parameters,
-            input_asset_paths,
-            input_asset_paths_by_parameter,
+        return await self._adapter(route).generate_transcription(
+            route, prompt, parameters, input_asset_paths, input_asset_paths_by_parameter
         )
 
     async def get_video_status(
         self, route: MediaModelRoute, provider_task_id: str
     ) -> dict[str, object]:
-        if route.provider_id == "comfyui":
-            return await self._comfyui.get_video_status(route, provider_task_id)
-        return await self._video.get_status(
-            api_key=route.api_key,
-            base_url=route.base_url,
-            provider_task_id=provider_task_id,
-        )
+        return await self._adapter(route).get_video_status(route, provider_task_id)
 
 
 def default_media_provider_gateway() -> MediaProviderGateway:
-    """Composition helper for the current built-in provider set."""
-
     return MediaProviderGateway()

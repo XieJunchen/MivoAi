@@ -935,8 +935,12 @@ def apply_parameter_schema(
             value = resolved_values.get(semantic_key)
         if value in (None, "") and semantic_key == "prompt":
             value = resolved_values.get("prompt")
+        if semantic_key == "prompt" and isinstance(value, str) and not value.strip():
+            value = None
         if value in (None, "") and parameter.get("default") not in (None, ""):
             value = parameter.get("default")
+        if semantic_key == "prompt" and isinstance(value, str) and not value.strip():
+            value = None
         if required and value in (None, ""):
             raise ProviderConfigurationError(
                 f"缺少必填参数：{parameter.get('label', key)}"

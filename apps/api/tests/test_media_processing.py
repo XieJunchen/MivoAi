@@ -55,6 +55,30 @@ class FakeAudioExtractor:
         destination.write_bytes(b"audio")
 
 
+class FakeVideoExtractor:
+    def extract_frame(
+        self,
+        source: Path,
+        destination: Path,
+        *,
+        from_end: bool = False,
+    ) -> None:
+        assert source.name == "clip.mp4"
+        destination.write_bytes(b"last-frame" if from_end else b"first-frame")
+
+    def extract_segment(
+        self,
+        source: Path,
+        destination: Path,
+        *,
+        from_end: bool = False,
+        duration_seconds: float = 3,
+    ) -> None:
+        assert source.name == "clip.mp4"
+        assert duration_seconds == 3
+        destination.write_bytes(b"tail" if from_end else b"head")
+
+
 class FakeAudioNormalizer:
     def normalize_audio(
         self,
@@ -194,6 +218,53 @@ def test_extract_audio_imports_artifact_and_removes_work_file(tmp_path) -> None:
         "sourceAssetId": "video-1",
         "originalFilename": "video-1-audio.m4a",
     }
+    assert not Path(imported["sourcePath"]).exists()
+
+
+def test_extract_video_frame_creates_image_artifact(tmp_path) -> None:
+    source = tmp_path / "clip.mp4"
+    source.write_bytes(b"video")
+    artifacts = FakeArtifacts(source)
+    service = MediaProcessingService(
+        artifacts,
+        FakeAudioExtractor(),
+        FakeVideoComposer(),
+        FakeSpeechSynthesizer(),
+        FakeVideoUpscaler(),
+        tmp_path / "processing",
+        video_extractor=FakeVideoExtractor(),
+    )
+
+    result = service.extract_video_result("video-1", "last_frame")
+
+    assert result["type"] == "image"
+    assert result["sourceAssetId"] == "video-1"
+    imported = artifacts.imported[-1]
+    assert imported["assetType"] == "image"
+    assert imported["metadata"]["operation"] == "extract_video_last_frame"
+    assert not Path(imported["sourcePath"]).exists()
+
+
+def test_extract_video_segment_creates_video_artifact(tmp_path) -> None:
+    source = tmp_path / "clip.mp4"
+    source.write_bytes(b"video")
+    artifacts = FakeArtifacts(source)
+    service = MediaProcessingService(
+        artifacts,
+        FakeAudioExtractor(),
+        FakeVideoComposer(),
+        FakeSpeechSynthesizer(),
+        FakeVideoUpscaler(),
+        tmp_path / "processing",
+        video_extractor=FakeVideoExtractor(),
+    )
+
+    result = service.extract_video_result("video-1", "tail_3s")
+
+    assert result["type"] == "video"
+    imported = artifacts.imported[-1]
+    assert imported["assetType"] == "video"
+    assert imported["metadata"]["operation"] == "extract_video_tail_3s"
     assert not Path(imported["sourcePath"]).exists()
 
 

@@ -3,17 +3,53 @@
 from __future__ import annotations
 
 import asyncio
+import logging
 import os
 import random
+import time
 import uuid
 from typing import Any
-from urllib.parse import urlencode
+from urllib.parse import urlencode, urlsplit
 
 import httpx
 
 from app.modules.workflows.converter import apply_bindings, apply_parameter_schema
 from app.shared.errors import AppServerError
 from app.shared.model_routing import MediaModelRoute
+from app.shared.semantic_parameters import dimensions_for_resolution
+from app.shared.tracing import TRACE_ID_HEADER, current_trace_id, log_event
+
+logger = logging.getLogger(__name__)
+
+
+def _direct_client(timeout: float, *, connect: float) -> httpx.AsyncClient:
+    # ComfyUI is reached directly on the local machine or LAN. In particular,
+    # HTTPX can inherit the Windows system proxy even without HTTP_PROXY set.
+    trace_id = current_trace_id()
+    return httpx.AsyncClient(
+        timeout=httpx.Timeout(timeout, connect=connect),
+        trust_env=False,
+        headers={TRACE_ID_HEADER: trace_id} if trace_id else None,
+    )
+
+
+def _response_json(response: httpx.Response, endpoint: str) -> Any:
+    try:
+        return response.json()
+    except ValueError as exc:
+        body_preview = response.text.strip()[:300] or "响应体为空"
+        log_event(
+            logger,
+            logging.ERROR,
+            "comfyui.response.invalid_json",
+            endpoint=endpoint,
+            status=response.status_code,
+            response_bytes=len(response.content),
+            body_preview=body_preview,
+        )
+        raise AppServerError(
+            f"ComfyUI {endpoint}未返回有效 JSON（HTTP {response.status_code}）：{body_preview}"
+        ) from exc
 
 
 class ComfyUIClient:
@@ -36,6 +72,15 @@ class ComfyUIClient:
         input_asset_paths: list[str],
         input_asset_paths_by_parameter: dict[str, list[str]] | None = None,
     ) -> dict[str, object]:
+        log_event(
+            logger,
+            logging.INFO,
+            "comfyui.image.started",
+            provider_id=route.provider_id,
+            model_id=route.id,
+            workflow_id=route.config.get("workflow_id"),
+            references=len(input_asset_paths),
+        )
         uploaded_by_parameter = await self._upload_assets_by_parameter(
             route.base_url,
             input_asset_paths,
@@ -54,8 +99,23 @@ class ComfyUIClient:
         if uploaded and route.config.get("kind") != "comfy_workflow":
             raise AppServerError("内置 ComfyUI 图片模型不支持参考素材")
         prompt_id = await self._submit(route.base_url, graph)
+        log_event(
+            logger,
+            logging.INFO,
+            "comfyui.image.submitted",
+            provider_task_id=prompt_id,
+            model_id=route.id,
+        )
         history = await self._wait(route.base_url, prompt_id, self._image_timeout)
         artifacts = _extract_artifacts(route.base_url, history)
+        log_event(
+            logger,
+            logging.INFO,
+            "comfyui.image.completed",
+            provider_task_id=prompt_id,
+            model_id=route.id,
+            artifacts=len(artifacts),
+        )
         return {
             "task_id": prompt_id,
             "status": "succeeded",
@@ -146,10 +206,10 @@ class ComfyUIClient:
         self, route: MediaModelRoute, provider_task_id: str
     ) -> dict[str, object]:
         base_url = route.base_url.rstrip("/")
-        async with httpx.AsyncClient(timeout=httpx.Timeout(30.0, connect=10.0)) as client:
+        async with _direct_client(30.0, connect=10.0) as client:
             response = await client.get(f"{base_url}/history/{provider_task_id}")
             response.raise_for_status()
-            payload = response.json()
+            payload = _response_json(response, f"/history/{provider_task_id}")
         entry = payload.get(provider_task_id)
         if not entry:
             return {"status": "running", "id": provider_task_id}
@@ -171,15 +231,44 @@ class ComfyUIClient:
         }
 
     async def _submit(self, base_url: str, graph: dict[str, Any]) -> str:
+        target = urlsplit(base_url)
+        started_at = time.perf_counter()
+        log_event(
+            logger,
+            logging.INFO,
+            "comfyui.prompt.started",
+            host=target.hostname,
+            port=target.port,
+            node_count=len(graph),
+        )
         try:
-            async with httpx.AsyncClient(
-                timeout=httpx.Timeout(60.0, connect=15.0)
-            ) as client:
+            async with _direct_client(60.0, connect=15.0) as client:
                 response = await client.post(
                     base_url.rstrip("/") + "/prompt",
                     json={"prompt": graph, "client_id": f"mivo-{uuid.uuid4()}"},
                 )
-                payload = response.json()
+                log_event(
+                    logger,
+                    logging.WARNING if response.is_error else logging.INFO,
+                    "comfyui.prompt.response",
+                    endpoint="/prompt",
+                    host=target.hostname,
+                    port=target.port,
+                    status=response.status_code,
+                    response_bytes=len(response.content),
+                    duration_ms=round((time.perf_counter() - started_at) * 1000, 2),
+                )
+                if response.status_code >= 500:
+                    summary = "响应体为空" if not response.content else "服务端返回错误"
+                    raise AppServerError(
+                        f"ComfyUI /prompt 提交失败（HTTP {response.status_code}）：{summary}。"
+                        "请检查 ComfyUI 服务及其网关日志。"
+                    )
+                payload = _response_json(response, "/prompt")
+                if not isinstance(payload, dict):
+                    raise AppServerError(
+                        f"ComfyUI 提交返回了非对象 JSON（HTTP {response.status_code}）"
+                    )
                 if response.status_code >= 400 or payload.get("node_errors"):
                     detail = payload.get("node_errors") or payload
                     raise AppServerError(f"ComfyUI 工作流校验失败：{detail}")
@@ -188,42 +277,101 @@ class ComfyUIClient:
                     raise AppServerError("ComfyUI 未返回 prompt_id")
                 return prompt_id
         except httpx.HTTPError as exc:
+            log_event(
+                logger,
+                logging.ERROR,
+                "comfyui.prompt.request_failed",
+                host=target.hostname,
+                port=target.port,
+                duration_ms=round((time.perf_counter() - started_at) * 1000, 2),
+                error=str(exc),
+            )
             raise AppServerError(f"ComfyUI 提交失败：{exc}") from exc
 
     async def _wait(
         self, base_url: str, prompt_id: str, timeout: float
     ) -> dict[str, Any]:
         deadline = asyncio.get_running_loop().time() + timeout
+        attempts = 0
+        last_status: str | None = None
+        log_event(
+            logger,
+            logging.INFO,
+            "comfyui.history.polling_started",
+            provider_task_id=prompt_id,
+            host=urlsplit(base_url).hostname,
+            timeout_seconds=timeout,
+        )
         while asyncio.get_running_loop().time() < deadline:
-            async with httpx.AsyncClient(
-                timeout=httpx.Timeout(30.0, connect=10.0)
-            ) as client:
+            attempts += 1
+            async with _direct_client(30.0, connect=10.0) as client:
                 response = await client.get(
                     base_url.rstrip("/") + f"/history/{prompt_id}"
                 )
                 response.raise_for_status()
-                payload = response.json()
+                payload = _response_json(response, f"/history/{prompt_id}")
             entry = payload.get(prompt_id)
             if entry:
                 status = entry.get("status") or {}
-                if status.get("status_str") == "success":
+                status_name = str(status.get("status_str") or "unknown")
+                if status_name != last_status:
+                    log_event(
+                        logger,
+                        logging.INFO,
+                        "comfyui.history.status_changed",
+                        provider_task_id=prompt_id,
+                        status=status_name,
+                        attempt=attempts,
+                    )
+                    last_status = status_name
+                if status_name == "success":
+                    log_event(
+                        logger,
+                        logging.INFO,
+                        "comfyui.history.completed",
+                        provider_task_id=prompt_id,
+                        attempts=attempts,
+                    )
                     return entry
-                if status.get("status_str") == "error":
-                    raise AppServerError(_execution_error(status))
+                if status_name == "error":
+                    detail = _execution_error(status)
+                    log_event(
+                        logger,
+                        logging.ERROR,
+                        "comfyui.history.failed",
+                        provider_task_id=prompt_id,
+                        attempts=attempts,
+                        error=detail,
+                    )
+                    raise AppServerError(detail)
+            elif attempts == 1 or attempts % 30 == 0:
+                log_event(
+                    logger,
+                    logging.INFO,
+                    "comfyui.history.still_running",
+                    provider_task_id=prompt_id,
+                    attempts=attempts,
+                )
             await asyncio.sleep(1)
+        log_event(
+            logger,
+            logging.ERROR,
+            "comfyui.history.timed_out",
+            provider_task_id=prompt_id,
+            attempts=attempts,
+            timeout_seconds=timeout,
+        )
         raise AppServerError("ComfyUI 生成超时")
 
     async def list_workflows(self, base_url: str) -> list[str]:
         try:
-            async with httpx.AsyncClient(
-                timeout=httpx.Timeout(30.0, connect=10.0)
-            ) as client:
+            async with _direct_client(30.0, connect=10.0) as client:
                 response = await client.get(
                     base_url.rstrip("/") + "/userdata",
                     params={"dir": "workflows"},
                 )
                 response.raise_for_status()
-                payload = response.json()
+                payload = _response_json(response, "/userdata")
         except httpx.HTTPError as exc:
             raise AppServerError(f"无法读取 ComfyUI 工作流目录：{exc}") from exc
         return sorted(
@@ -235,9 +383,7 @@ class ComfyUIClient:
     async def upload_image(self, base_url: str, path: str) -> str:
         file_path = os.fspath(path)
         try:
-            async with httpx.AsyncClient(
-                timeout=httpx.Timeout(120.0, connect=15.0)
-            ) as client:
+            async with _direct_client(120.0, connect=15.0) as client:
                 with open(file_path, "rb") as handle:
                     response = await client.post(
                         base_url.rstrip("/") + "/upload/image",
@@ -251,7 +397,7 @@ class ComfyUIClient:
                         },
                     )
                 response.raise_for_status()
-                payload = response.json()
+                payload = _response_json(response, "/upload/image")
         except (OSError, httpx.HTTPError, ValueError) as exc:
             raise AppServerError(f"上传参考素材到 ComfyUI 失败：{exc}") from exc
         name = str(payload.get("name") or "")
@@ -265,14 +411,12 @@ class ComfyUIClient:
     ) -> dict[str, Any]:
         encoded = f"workflows/{filename}".replace("/", "%2F")
         try:
-            async with httpx.AsyncClient(
-                timeout=httpx.Timeout(30.0, connect=10.0)
-            ) as client:
+            async with _direct_client(30.0, connect=10.0) as client:
                 response = await client.get(
                     base_url.rstrip("/") + "/userdata/" + encoded
                 )
                 response.raise_for_status()
-                payload = response.json()
+                payload = _response_json(response, "/userdata/workflows")
         except (httpx.HTTPError, ValueError) as exc:
             raise AppServerError(f"无法读取 ComfyUI 工作流：{exc}") from exc
         if not isinstance(payload, dict) or not isinstance(payload.get("nodes"), list):
@@ -281,12 +425,13 @@ class ComfyUIClient:
 
     async def get_object_info(self, base_url: str) -> dict[str, Any]:
         try:
-            async with httpx.AsyncClient(
-                timeout=httpx.Timeout(60.0, connect=15.0)
-            ) as client:
+            async with _direct_client(60.0, connect=15.0) as client:
                 response = await client.get(base_url.rstrip("/") + "/object_info")
                 response.raise_for_status()
-                return response.json()
+                payload = _response_json(response, "/object_info")
+                if not isinstance(payload, dict):
+                    raise AppServerError("ComfyUI /object_info 返回了非对象 JSON")
+                return payload
         except (httpx.HTTPError, ValueError) as exc:
             raise AppServerError(f"无法读取 ComfyUI 节点信息：{exc}") from exc
 
@@ -332,8 +477,12 @@ class ComfyUIClient:
 def _flux_image_graph(
     prompt: str, parameters: dict[str, object]
 ) -> dict[str, Any]:
-    width = _int(parameters.get("width"), 1024)
-    height = _int(parameters.get("height"), 1024)
+    dimensions = dimensions_for_resolution(
+        parameters.get("resolution") or "1K", parameters.get("aspectRatio") or "1:1"
+    )
+    default_width, default_height = dimensions or (1024, 1024)
+    width = _int(parameters.get("width"), default_width)
+    height = _int(parameters.get("height"), default_height)
     steps = _int(parameters.get("steps"), 12)
     guidance = _float(parameters.get("guidance"), 3.5)
     seed = _seed(parameters.get("seed"))
@@ -426,10 +575,13 @@ def _route_graph(
         raise AppServerError("已导入的 ComfyUI 工作流配置不完整")
     parameter_schema = route.config.get("parameters")
     if isinstance(parameter_schema, list) and parameter_schema:
+        values = {**parameters, "prompt": prompt}
+        if parameters.get("durationSeconds") is not None:
+            values["duration"] = parameters["durationSeconds"]
         return apply_parameter_schema(
             api_graph,
             parameter_schema,
-            values={**parameters, "prompt": prompt},
+            values=values,
             uploaded_assets=uploaded_assets,
             uploaded_assets_by_parameter=uploaded_assets_by_parameter,
         )
@@ -444,10 +596,18 @@ def _route_graph(
 def _wan_video_graph(
     prompt: str, parameters: dict[str, object]
 ) -> dict[str, Any]:
-    width = _int(parameters.get("width"), 512)
-    height = _int(parameters.get("height"), 512)
-    length = _video_length(_int(parameters.get("length"), 9))
     fps = _int(parameters.get("fps"), 12)
+    dimensions = dimensions_for_resolution(
+        parameters.get("resolution") or "1K", parameters.get("aspectRatio") or "1:1"
+    )
+    default_width, default_height = (512, 512)
+    if dimensions and ("resolution" in parameters or "aspectRatio" in parameters):
+        default_width, default_height = dimensions
+    width = _int(parameters.get("width"), default_width)
+    height = _int(parameters.get("height"), default_height)
+    duration = parameters.get("durationSeconds")
+    default_length = round(_float(duration, 0) * fps) if duration is not None else 9
+    length = _video_length(_int(parameters.get("length"), default_length))
     steps = _int(parameters.get("steps"), 12)
     seed = _seed(parameters.get("seed"))
     negative = str(

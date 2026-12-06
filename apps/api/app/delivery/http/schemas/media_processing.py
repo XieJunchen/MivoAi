@@ -11,6 +11,13 @@ class AudioExtractionRequest(BaseModel):
     model_config = {"populate_by_name": True}
 
 
+class VideoExtractionRequest(BaseModel):
+    video_asset_id: str = Field(alias="videoAssetId", min_length=1, max_length=80)
+    operation: str = Field(min_length=1, max_length=32)
+
+    model_config = {"populate_by_name": True}
+
+
 class SpeechSynthesisRequest(BaseModel):
     text: str = Field(min_length=1, max_length=5000)
     voice_name: str = Field(

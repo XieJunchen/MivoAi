@@ -8,7 +8,7 @@ import {
 } from "./api";
 import type { CreateDramaProjectInput, DramaProject } from "./types";
 
-export function useDramaProjects() {
+export function useDramaProjects(initialProjectId?: string) {
   const [projects, setProjects] = useState<DramaProject[]>([]);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
@@ -23,7 +23,7 @@ export function useDramaProjects() {
       setProjects(data);
       setSelectedId((current) => {
         const saved = localStorage.getItem("mivo-drama-project");
-        const preferred = current || saved;
+        const preferred = current || initialProjectId || saved;
         if (preferred && data.some((project) => project.id === preferred)) {
           return preferred;
         }
@@ -34,7 +34,7 @@ export function useDramaProjects() {
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [initialProjectId]);
 
   useEffect(() => {
     void refresh();

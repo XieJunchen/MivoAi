@@ -44,11 +44,12 @@ export type MediaGenerationInput = {
     | "audio_processing"
     | "transcription";
   prompt: string;
-  inputAssetIds: string[];
-  images: string[];
-  videos: string[];
-  audios: string[];
-  files: string[];
+  references?: Partial<Record<"image" | "video" | "audio" | "file", string[]>>;
+  inputAssetIds?: string[];
+  images?: string[];
+  videos?: string[];
+  audios?: string[];
+  files?: string[];
   parameters: Record<string, unknown>;
   clientRequestId: string;
 };

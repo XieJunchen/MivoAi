@@ -25,6 +25,14 @@ class DramaProjectUpdate(BaseModel):
     model_config = {"populate_by_name": True}
 
 
+class DramaCanvasSnapshot(BaseModel):
+    version: int = Field(default=1, ge=1, le=100)
+    revision: int | None = Field(default=None, ge=0)
+    nodes: list[dict[str, object]] = Field(default_factory=list, max_length=5000)
+    edges: list[dict[str, object]] = Field(default_factory=list, max_length=10000)
+    viewport: dict[str, float] = Field(default_factory=dict)
+
+
 class DramaDocumentCreate(BaseModel):
     kind: str = Field(max_length=40)
     title: str = Field(default="", max_length=160)

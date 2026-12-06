@@ -46,6 +46,131 @@ class FFmpegAudioExtractor:
             raise AppServerError("音频提取失败：未生成有效音频")
 
 
+class FFmpegVideoExtractor:
+    def __init__(
+        self,
+        ffmpeg: str | None = None,
+        ffprobe: str | None = None,
+    ) -> None:
+        self._ffmpeg = ffmpeg or shutil.which("ffmpeg")
+        self._ffprobe = ffprobe or shutil.which("ffprobe")
+
+    def extract_frame(
+        self,
+        source: Path,
+        destination: Path,
+        *,
+        from_end: bool = False,
+    ) -> None:
+        if not self._ffmpeg:
+            raise AppServerError("未找到 ffmpeg，无法提取视频帧")
+        seek = self._duration(source) - 0.1 if from_end else 0
+        command = [
+            self._ffmpeg,
+            "-y",
+            "-ss",
+            f"{max(0, seek):.3f}",
+            "-i",
+            str(source),
+            "-frames:v",
+            "1",
+            "-q:v",
+            "2",
+            str(destination),
+        ]
+        self._run(command, destination, "视频帧提取失败")
+
+    def extract_segment(
+        self,
+        source: Path,
+        destination: Path,
+        *,
+        from_end: bool = False,
+        duration_seconds: float = 3,
+    ) -> None:
+        if not self._ffmpeg:
+            raise AppServerError("未找到 ffmpeg，无法截取视频片段")
+        source_duration = self._duration(source)
+        duration = min(duration_seconds, source_duration)
+        seek = max(0, source_duration - duration) if from_end else 0
+        command = [
+            self._ffmpeg,
+            "-y",
+            "-ss",
+            f"{seek:.3f}",
+            "-i",
+            str(source),
+            "-t",
+            f"{duration:.3f}",
+            "-map",
+            "0:v:0",
+            "-map",
+            "0:a?",
+            "-c:v",
+            "libx264",
+            "-preset",
+            "veryfast",
+            "-crf",
+            "20",
+            "-c:a",
+            "aac",
+            "-movflags",
+            "+faststart",
+            str(destination),
+        ]
+        self._run(command, destination, "视频片段提取失败")
+
+    def _duration(self, source: Path) -> float:
+        if not self._ffprobe:
+            raise AppServerError("未找到 ffprobe，无法读取视频时长")
+        result = subprocess.run(
+            [
+                self._ffprobe,
+                "-v",
+                "error",
+                "-show_entries",
+                "format=duration",
+                "-of",
+                "default=noprint_wrappers=1:nokey=1",
+                str(source),
+            ],
+            capture_output=True,
+            text=True,
+            timeout=30,
+            check=False,
+        )
+        if result.returncode != 0:
+            raise AppServerError(
+                f"读取视频时长失败：{_last_error_line(result.stderr)}"
+            )
+        try:
+            duration = float(result.stdout.strip())
+        except ValueError as error:
+            raise AppServerError("无法读取有效的视频时长") from error
+        if duration <= 0:
+            raise AppServerError("视频时长必须大于零")
+        return duration
+
+    @staticmethod
+    def _run(command: list[str], destination: Path, message: str) -> None:
+        result = subprocess.run(
+            command,
+            capture_output=True,
+            text=True,
+            timeout=300,
+            check=False,
+        )
+        if result.returncode != 0:
+            raise AppServerError(f"{message}：{_last_error_line(result.stderr)}")
+        if not destination.is_file() or destination.stat().st_size == 0:
+            raise AppServerError(f"{message}：未生成有效文件")
+
+
+def _last_error_line(stderr: str) -> str:
+    lines = [line.strip() for line in stderr.splitlines() if line.strip()]
+    return lines[-1] if lines else "未知 FFmpeg 错误"
+
+
 class FFmpegAudioNormalizer:
     def __init__(self, executable: str | None = None) -> None:
         self._executable = executable or shutil.which("ffmpeg")

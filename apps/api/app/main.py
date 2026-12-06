@@ -2,9 +2,12 @@
 
 from __future__ import annotations
 
+import logging
 import os
 import subprocess
 import sys
+import time
+import uuid
 from contextlib import asynccontextmanager
 from pathlib import Path
 
@@ -28,6 +31,15 @@ from app.modules.drama.ports import (
 from app.shared.asyncio_compat import install_windows_connection_reset_filter
 from app.shared.config import Settings
 from app.shared.security import is_origin_allowed
+from app.shared.tracing import (
+    TRACE_ID_HEADER,
+    log_event,
+    reset_trace_id,
+    set_trace_id,
+    valid_trace_id,
+)
+
+logger = logging.getLogger(__name__)
 
 
 def create_app(
@@ -60,6 +72,14 @@ def create_app(
 
     @asynccontextmanager
     async def lifespan(api: FastAPI):
+        # Uvicorn configures its own loggers. Give application events a console
+        # handler when the launcher has no logging configuration of its own.
+        if not logging.getLogger().handlers:
+            logging.basicConfig(
+                format="%(asctime)s %(levelname)s %(message)s",
+                level=logging.WARNING,
+            )
+            logging.getLogger("app").setLevel(logging.INFO)
         install_windows_connection_reset_filter()
         # A startup failure leaves the API available in degraded mode so the UI
         # can display actionable connection status instead of a blank page.
@@ -110,6 +130,46 @@ def create_app(
     )
 
     @api.middleware("http")
+    async def trace_requests(request: Request, call_next):
+        supplied_id = request.headers.get(TRACE_ID_HEADER) or request.headers.get(
+            "X-Request-ID"
+        )
+        trace_id = valid_trace_id(supplied_id) or uuid.uuid4().hex
+        token = set_trace_id(trace_id)
+        request.state.trace_id = trace_id
+        started_at = time.perf_counter()
+        log_event(
+            logger,
+            logging.INFO,
+            "http.request.started",
+            method=request.method,
+            path=request.url.path,
+        )
+        try:
+            response = await call_next(request)
+            response.headers[TRACE_ID_HEADER] = trace_id
+            log_event(
+                logger,
+                logging.INFO,
+                "http.request.completed",
+                method=request.method,
+                path=request.url.path,
+                status=response.status_code,
+                duration_ms=round((time.perf_counter() - started_at) * 1000, 2),
+            )
+            return response
+        except Exception:
+            logger.exception(
+                "trace_id=%s event=http.request.crashed method=%s path=%s",
+                trace_id,
+                request.method,
+                request.url.path,
+            )
+            raise
+        finally:
+            reset_trace_id(token)
+
+    @api.middleware("http")
     async def enforce_browser_origin(request: Request, call_next):
         if not is_origin_allowed(
             request.headers.get("origin"), app_settings.allowed_origins
@@ -123,6 +183,7 @@ def create_app(
         allow_credentials=True,
         allow_methods=["*"],
         allow_headers=["*"],
+        expose_headers=[TRACE_ID_HEADER],
     )
     register_exception_handlers(api)
     register_http_routes(

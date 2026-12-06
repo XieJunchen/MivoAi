@@ -14,6 +14,7 @@ from app.adapters.media.ffmpeg import (
     FFmpegAudioExtractor,
     FFmpegAudioNormalizer,
     FFmpegVideoComposer,
+    FFmpegVideoExtractor,
     FFmpegVideoUpscaler,
     FFmpegWhisperTranscriber,
 )
@@ -110,7 +111,11 @@ def build_container(
         lambda: client.status() if client else {},
         comfyui_url=settings.comfyui_url,
     )
-    asset_service = AssetService(asset_repository, settings.asset_dir, HttpAssetFetcher())
+    asset_service = AssetService(
+        asset_repository,
+        settings.asset_dir,
+        HttpAssetFetcher(comfyui_url=settings.comfyui_url),
+    )
     comfyui_client = ComfyUIClient()
     generation_service = GenerationService(
         generation_repository,
@@ -129,6 +134,7 @@ def build_container(
         settings.asset_dir / "processing",
         audio_normalizer=FFmpegAudioNormalizer(),
         transcriber=FFmpegWhisperTranscriber(),
+        video_extractor=FFmpegVideoExtractor(),
     )
     workspace_manager = ConversationWorkspaceManager(settings.codex_workspace)
     workspace_manager.initialize()

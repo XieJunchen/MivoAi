@@ -2,11 +2,18 @@ import { apiFetch, apiUrl, getJson, requireJson } from "../../_shared/api/client
 import type { MediaGenerationInput, MediaTask } from "./types";
 
 export async function createMediaTask(input: MediaGenerationInput) {
+  const references = input.references ?? {
+    image: input.images?.length ? input.images : input.inputAssetIds ?? [],
+    video: input.videos ?? [],
+    audio: input.audios ?? [],
+    file: input.files ?? [],
+  };
+  const { inputAssetIds, images, videos, audios, files, ...request } = input;
   return requireJson<MediaTask>(
     await apiFetch("/api/generations", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(input),
+      body: JSON.stringify({ ...request, references }),
     }),
   );
 }

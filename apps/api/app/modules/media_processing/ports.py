@@ -25,6 +25,25 @@ class AudioExtractionPort(Protocol):
     def extract_audio(self, source: Path, destination: Path) -> None: ...
 
 
+class VideoExtractionPort(Protocol):
+    def extract_frame(
+        self,
+        source: Path,
+        destination: Path,
+        *,
+        from_end: bool = False,
+    ) -> None: ...
+
+    def extract_segment(
+        self,
+        source: Path,
+        destination: Path,
+        *,
+        from_end: bool = False,
+        duration_seconds: float = 3,
+    ) -> None: ...
+
+
 class AudioNormalizationPort(Protocol):
     def normalize_audio(
         self,

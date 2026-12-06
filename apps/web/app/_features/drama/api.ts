@@ -1,4 +1,6 @@
-import { apiFetch, getJson, requireJson } from "../../_shared/api/client";
+import { apiFetch, getJson, putJson, requireJson } from "../../_shared/api/client";
+import { requestJson } from "../../../shared/api/http";
+import type { CanvasSnapshot } from "./canvas";
 import type {
   CreateDramaProjectInput,
   DramaAssetCandidate,
@@ -28,6 +30,24 @@ import type {
 
 export function loadDramaProjects(limit = 100) {
   return getJson<DramaProject[]>(`/api/drama/projects?limit=${limit}`);
+}
+
+export function loadDramaCanvas(projectId: string, signal?: AbortSignal) {
+  return requestJson<CanvasSnapshot>(
+    `/api/drama/projects/${projectId}/canvas`,
+    { signal, cache: "no-store" },
+  );
+}
+
+export function saveDramaCanvas(
+  projectId: string,
+  canvas: CanvasSnapshot,
+) {
+  const body = JSON.stringify(canvas);
+  return requestJson<CanvasSnapshot>(
+    `/api/drama/projects/${projectId}/canvas`,
+    { method: "PUT", body, keepalive: new TextEncoder().encode(body).length < 60_000 },
+  );
 }
 
 export async function createDramaProject(input: CreateDramaProjectInput) {

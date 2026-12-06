@@ -1,25 +1,51 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useSyncExternalStore } from "react";
 import { loadHealth } from "./api";
 import type { Health } from "./types";
 
-export function useHealthStatus() {
-  const [health, setHealth] = useState<Health | null>(null);
+let health: Health | null = null;
+let pollTimer: number | null = null;
+let activeRequest: Promise<void> | null = null;
+const listeners = new Set<() => void>();
 
-  const check = useCallback(async () => {
-    try {
-      setHealth(await loadHealth());
-    } catch {
-      setHealth(null);
+function publish(next: Health | null) {
+  health = next;
+  for (const listener of listeners) listener();
+}
+
+function refresh() {
+  if (activeRequest) return activeRequest;
+  activeRequest = loadHealth()
+    .then(publish)
+    .catch(() => publish(null))
+    .finally(() => {
+      activeRequest = null;
+    });
+  return activeRequest;
+}
+
+function subscribe(listener: () => void) {
+  listeners.add(listener);
+  if (listeners.size === 1) {
+    void refresh();
+    pollTimer = window.setInterval(() => void refresh(), 5000);
+  }
+  return () => {
+    listeners.delete(listener);
+    if (listeners.size === 0 && pollTimer !== null) {
+      window.clearInterval(pollTimer);
+      pollTimer = null;
     }
-  }, []);
+  };
+}
 
-  useEffect(() => {
-    void check();
-    const timer = window.setInterval(() => void check(), 5000);
-    return () => window.clearInterval(timer);
-  }, [check]);
+function snapshot() {
+  return health;
+}
+
+export function useHealthStatus() {
+  const health = useSyncExternalStore(subscribe, snapshot, () => null);
 
   return {
     health,

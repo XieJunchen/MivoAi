@@ -11,6 +11,7 @@
 
 ```text
 apps/web/app
+├── _studio/                  # 当前新前端入口、页面壳与设计系统
 ├── page.tsx
 ├── chat/page.tsx
 ├── media/page.tsx
@@ -46,6 +47,20 @@ apps/web/app
     └── api
 ```
 
+### 当前主入口
+
+`/`、`/chat`、`/drama`、`/assets`、`/tasks` 与 `/models` 已经迁移到
+`app/_studio/`。新页面只通过 `_features` 中已有的 API 与 Hook 读取后端能力，
+使用独立的 `mivo.css` 设计令牌和 `mv-` 组件命名空间。
+
+`/drama` 使用独立画布布局。画布中的剧本、分集、素材和成片预览读取现有的制作
+接口，项目快照只负责节点位置、连线、笔记和视口。快照经
+`GET/PUT /api/drama/projects/{projectId}/canvas` 读写。保存请求携带最后读取的
+`revision`，服务端遇到过期修改时返回 409。
+
+`/drama/production` 通过项目和阶段参数打开 `app/_components/drama/` 中已有的
+制作表单、审核与时间线。其他尚未迁移的辅助工作台也继续使用 `app/_components/`。
+
 ## 信息架构
 
 | 路由 | 页面 | 当前状态 |
@@ -53,7 +68,8 @@ apps/web/app
 | `/` | 工作台总览，明确两个产品方向 | 可用 |
 | `/chat` | Agent 对话与创意梳理 | 可用 |
 | `/media` | 图片、视频、音频处理与任务结果 | 可用 |
-| `/drama` | 短剧从剧本到成片的导演工作台 | 可用 |
+| `/drama` | 短剧项目画布与 Agent 对话 | 可用 |
+| `/drama/production` | 剧本、分镜、审核与成片编辑 | 可用 |
 | `/models` | 模型目录、ComfyUI 工作流扫描/导入/测试、默认模型 | 可用 |
 | `/assets` | 素材库、类型筛选与关键词检索 | 可用 |
 | `/tasks` | 统一任务中心、状态筛选与关键词检索 | 可用 |
@@ -99,8 +115,9 @@ apps/web/app
 
 ## Server / Client 边界
 
-- `app/page.tsx` 保持 Server Component，只渲染 `WorkspaceShell`；
-- `WorkspaceShell` 是 Client Component，建立交互和浏览器状态边界；
+- `app/layout.tsx` 通过 `MivoShell` 提供主题、导航和连接状态；
+- `app/page.tsx` 保持 Server Component，只渲染 `_studio/mivoHome.tsx`；
+- 交互页面是 Client Component，建立对话、画布、筛选和流式状态边界；
 - Hook 使用 `localStorage`、`fetch`、`AbortController` 和流式读取；
 - 前端只访问同源 `/api`，不直接访问 FastAPI、Codex 或 ComfyUI。
 

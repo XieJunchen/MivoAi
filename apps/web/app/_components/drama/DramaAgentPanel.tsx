@@ -15,6 +15,7 @@ import {
 } from "lucide-react";
 import { useEffect, useRef } from "react";
 import { useChatSession } from "../../_features/chat/useChatSession";
+import { useDramaToolUpdates } from "../../_features/drama/useDramaToolUpdates";
 import { useHealthStatus } from "../../_features/health/useHealthStatus";
 import { useModelSettings } from "../../_features/models/useModelSettings";
 import { Composer } from "../conversation/Composer";
@@ -61,7 +62,6 @@ export function DramaAgentPanel({
     },
   });
   const bottomRef = useRef<HTMLDivElement | null>(null);
-  const observedToolsRef = useRef(new Set<string>());
   const canSend = modelSettings.canUseSelectedModel(connected);
   const quickPrompts = [
     {
@@ -119,41 +119,7 @@ export function DramaAgentPanel({
     bottomRef.current?.scrollIntoView({ behavior: "smooth" });
   }, [chat.messages]);
 
-  useEffect(() => {
-    const mutatingTools = new Set([
-      "zaojing_generate_media",
-      "zaojing_synthesize_speech",
-      "zaojing_process_media",
-      "zaojing_save_drama_draft",
-      "zaojing_plan_drama_episodes",
-      "zaojing_plan_drama_shots",
-      "zaojing_plan_drama_assets",
-      "zaojing_bind_drama_asset",
-      "zaojing_update_drama_asset_candidate",
-      "zaojing_create_drama_production_run",
-      "zaojing_plan_drama_production_run",
-      "zaojing_start_drama_production_run",
-      "zaojing_retry_drama_production_failures",
-      "zaojing_cancel_drama_production_run",
-      "zaojing_review_drama_stage",
-      "zaojing_retry_media_tasks",
-      "zaojing_render_episode",
-    ]);
-    let changed = false;
-    for (const message of chat.messages) {
-      for (const call of message.toolCalls ?? []) {
-        if (
-          call.status === "completed" &&
-          mutatingTools.has(call.name) &&
-          !observedToolsRef.current.has(call.id)
-        ) {
-          observedToolsRef.current.add(call.id);
-          changed = true;
-        }
-      }
-    }
-    if (changed) onWorkspaceChanged();
-  }, [chat.messages, onWorkspaceChanged]);
+  useDramaToolUpdates(chat.messages, onWorkspaceChanged);
 
   return (
     <aside className="drama-agent-panel" aria-label="短剧 Agent 对话">

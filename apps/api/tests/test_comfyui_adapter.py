@@ -1,7 +1,15 @@
+import asyncio
+import json
+import logging
+import time
+from dataclasses import replace
+
+import httpx
 import pytest
 from fastapi.testclient import TestClient
 
 from app.adapters.comfyui.client import (
+    ComfyUIClient,
     _extract_artifacts,
     _flux_image_graph,
     _wan_video_graph,
@@ -13,7 +21,8 @@ from app.modules.workflows.converter import (
     convert_ui_workflow,
     validate_parameter_schema,
 )
-from app.shared.errors import ProviderConfigurationError
+from app.shared.config import Settings
+from app.shared.errors import AppServerError, ProviderConfigurationError
 from tests.fakes import FakeCodexClient
 
 
@@ -41,6 +50,151 @@ def test_wan_graph_normalizes_length_to_four_n_plus_one() -> None:
     assert graph["7"]["inputs"]["length"] == 17
     assert graph["8"]["inputs"]["positive"] == ["7", 0]
     assert graph["10"]["class_type"] == "SaveWEBM"
+
+
+@pytest.mark.parametrize("status", [200, 502])
+def test_comfy_prompt_empty_response_has_actionable_error(monkeypatch, status) -> None:
+    class FakeClient:
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *_args):
+            return None
+
+        async def post(self, *_args, **_kwargs):
+            return httpx.Response(status)
+
+    monkeypatch.setattr(
+        "app.adapters.comfyui.client.httpx.AsyncClient",
+        lambda **_kwargs: FakeClient(),
+    )
+
+    with pytest.raises(AppServerError, match=f"HTTP {status}.*响应体为空") as error:
+        asyncio.run(ComfyUIClient()._submit("http://comfyui", {}))
+    if status == 502:
+        assert "提交失败" in str(error.value)
+        assert error.value.__cause__ is None
+
+
+def test_comfy_generation_routes_directly_with_one_trace_id(tmp_path, monkeypatch, caplog):
+    settings = replace(
+        Settings.from_env(),
+        asset_dir=tmp_path / "assets",
+        comfyui_url="http://127.0.0.1:8000",
+    )
+    trace_id = "qa.comfy-01"
+    requested_paths = []
+    real_async_client = httpx.AsyncClient
+
+    route = None
+
+    def handle(request):
+        requested_paths.append(request.url.path)
+        assert request.headers["X-Trace-ID"] == trace_id
+        if request.url.path == "/prompt":
+            graph = json.loads(request.content)["prompt"]
+            for parameter in route.config["parameters"]:
+                semantic_key = parameter.get("semanticKey")
+                binding = next(iter(parameter.get("bindings") or []), None)
+                if not binding:
+                    continue
+                value = graph[binding["nodeId"]]["inputs"][binding["field"]]
+                if semantic_key == "prompt":
+                    assert value == "a glass flower"
+                if semantic_key == "width":
+                    assert value == 2048
+                if semantic_key == "height":
+                    assert value == 2048
+            return httpx.Response(200, json={"prompt_id": "test-provider-id"})
+        if request.url.path == "/history/test-provider-id":
+            return httpx.Response(200, json={
+                "test-provider-id": {
+                    "status": {"status_str": "success"},
+                    "outputs": {"29": {"images": [{"filename": "result.png", "type": "output"}]}},
+                },
+            })
+        assert request.url.path == "/view"
+        return httpx.Response(200, content=b"result", headers={"Content-Type": "image/png"})
+
+    def direct_client(**kwargs):
+        assert kwargs["trust_env"] is False
+        return real_async_client(transport=httpx.MockTransport(handle), **kwargs)
+
+    monkeypatch.setattr("app.adapters.comfyui.client.httpx.AsyncClient", direct_client)
+    caplog.set_level(logging.INFO)
+    app = create_app(FakeCodexClient(), settings=settings, database_path=tmp_path / "trace.db")
+    with TestClient(app) as client:
+        with app.state.container.database.transaction() as connection:
+            connection.execute(
+                """
+                UPDATE models SET enabled = 1, integration_status = 'ready'
+                WHERE id = 'template-minimax_h3_image_t2i'
+                """
+            )
+            connection.execute(
+                """
+                UPDATE comfy_workflows SET status = 'ready'
+                WHERE model_id = 'template-minimax_h3_image_t2i'
+                """
+            )
+        model = next(
+            item for item in client.get("/api/models").json()
+            if item["id"] == "template-minimax_h3_image_t2i"
+        )
+        route = app.state.provider_service.resolve_media_model(
+            "comfyui", model["id"], "image_generation"
+        )
+        request = {
+            "providerId": "comfyui",
+            "modelId": model["id"],
+            "taskType": "image_generation",
+            "prompt": "   ",
+            "parameters": {
+                "prompt": None, "width": None, "height": None,
+                "aspectRatio": "1:1", "resolution": "2K",
+            },
+        }
+        rejected = client.post("/api/generations", json=request)
+        assert rejected.status_code == 400
+        assert rejected.json()["detail"] == "\u8bf7\u8f93\u5165\u63d0\u793a\u8bcd"
+        assert requested_paths == []
+
+        request["prompt"] = "  a glass flower  "
+        created = client.post("/api/generations", json=request, headers={"X-Trace-ID": trace_id})
+        assert created.status_code == 200
+        task_id = created.json()["id"]
+        deadline = time.monotonic() + 3
+        while True:
+            response = client.get(f"/api/generations/{task_id}")
+            task = response.json()
+            if task["status"] in {"succeeded", "failed"} or time.monotonic() >= deadline:
+                break
+            time.sleep(0.01)
+
+    assert task["status"] == "succeeded", task["errorMessage"]
+    assert task["traceId"] == trace_id
+    assert response.headers["X-Trace-ID"] != trace_id
+    assert task["request"]["parameters"] == {"aspectRatio": "1:1", "resolution": "2K"}
+    assert requested_paths == ["/prompt", "/history/test-provider-id", "/view"]
+    for event in (
+        "generation.task.queued",
+        "comfyui.prompt.response",
+        "asset.download.completed",
+        "generation.task.completed",
+    ):
+        assert f"trace_id={trace_id} event={event}" in caplog.text
+
+
+def test_http_trace_id_is_echoed_and_written_to_request_logs(tmp_path, caplog) -> None:
+    caplog.set_level(logging.INFO)
+    app = create_app(FakeCodexClient(), database_path=tmp_path / "trace.db")
+
+    with TestClient(app) as client:
+        response = client.get("/api/status", headers={"X-Trace-ID": "qa.trace-42"})
+
+    assert response.headers["X-Trace-ID"] == "qa.trace-42"
+    assert "trace_id=qa.trace-42 event=http.request.started" in caplog.text
+    assert "trace_id=qa.trace-42 event=http.request.completed" in caplog.text
 
 
 def test_save_text_files_are_valid_workflow_artifacts() -> None:

@@ -8,6 +8,7 @@ import uuid
 from datetime import UTC, datetime
 from typing import Any
 
+from app.modules.drama.canvas import CanvasProjectNotFound, CanvasSnapshot
 from app.modules.drama.domain import (
     DRAMA_CANDIDATE_STATUSES,
     DRAMA_CANDIDATE_SUBJECT_TYPES,
@@ -65,6 +66,18 @@ class DramaProjectService:
     def get_project(self, project_id: str) -> dict[str, Any] | None:
         project = self._repository.get_project(project_id)
         return _project_view(project) if project else None
+
+    def read_canvas(self, project_id: str) -> CanvasSnapshot:
+        if self._repository.get_project(project_id) is None:
+            raise CanvasProjectNotFound("短剧项目不存在")
+        return self._workspace_manager.read_canvas(project_id)
+
+    def save_canvas(
+        self, project_id: str, canvas: CanvasSnapshot, expected_revision: int | None
+    ) -> CanvasSnapshot:
+        if self._repository.get_project(project_id) is None:
+            raise CanvasProjectNotFound("短剧项目不存在")
+        return self._workspace_manager.save_canvas(project_id, canvas, expected_revision)
 
     def roles(self, *, stage: str | None = None) -> list[dict[str, Any]]:
         roles = [

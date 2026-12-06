@@ -1,5 +1,5 @@
-import { ModelControlCenter } from "../_components/models/ModelControlCenter";
+import { MivoModelCenter } from "../_studio/mivoModelCenter";
 
 export default function ModelsPage() {
-  return <ModelControlCenter />;
+  return <MivoModelCenter />;
 }

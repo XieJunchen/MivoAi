@@ -14,6 +14,8 @@ import httpx
 
 from app.modules.conversations.events import CodexEvent
 from app.shared.errors import AppServerError
+from app.shared.model_routing import MediaModelRoute
+from app.shared.semantic_parameters import dimensions_for_resolution
 
 
 class VolcengineChatClient:
@@ -133,6 +135,103 @@ class VolcengineVideoClient:
                 return response.json()
         except httpx.HTTPError as exc:
             raise AppServerError(f"火山引擎视频任务查询失败：{exc}") from exc
+
+
+class VolcengineMediaAdapter:
+    """Translate canonical media inputs into Ark parameters."""
+
+    def __init__(
+        self, image: VolcengineImageClient, video: VolcengineVideoClient
+    ) -> None:
+        self._image = image
+        self._video = video
+
+    async def generate_image(
+        self,
+        route: MediaModelRoute,
+        prompt: str,
+        parameters: dict[str, object],
+        input_asset_paths: list[str],
+        input_asset_paths_by_parameter: dict[str, list[str]] | None = None,
+    ) -> dict[str, object]:
+        if input_asset_paths:
+            raise AppServerError("当前供应商图片接口尚不支持参考素材")
+        payload = dict(parameters)
+        ratio = payload.pop("aspectRatio", None)
+        resolution = payload.pop("resolution", None)
+        width, height = payload.pop("width", None), payload.pop("height", None)
+        dimensions = dimensions_for_resolution(resolution or "2K", ratio)
+        if "size" not in payload:
+            if width and height:
+                payload["size"] = f"{width}x{height}"
+            elif dimensions:
+                payload["size"] = f"{dimensions[0]}x{dimensions[1]}"
+            elif resolution:
+                payload["size"] = resolution
+        return await self._image.generate(
+            api_key=route.api_key,
+            base_url=route.base_url,
+            model=route.model_key,
+            prompt=prompt,
+            parameters=payload,
+        )
+
+    async def create_video(
+        self,
+        route: MediaModelRoute,
+        prompt: str,
+        parameters: dict[str, object],
+        input_asset_paths: list[str],
+        input_asset_paths_by_parameter: dict[str, list[str]] | None = None,
+    ) -> dict[str, object]:
+        if input_asset_paths:
+            raise AppServerError("当前供应商视频接口尚不支持参考素材")
+        payload = dict(parameters)
+        duration = payload.pop("durationSeconds", None)
+        if duration is not None:
+            seconds = float(str(duration))
+            if not seconds.is_integer():
+                raise AppServerError("当前火山引擎视频模型需要整数秒")
+            payload["duration"] = int(seconds)
+        ratio = payload.pop("aspectRatio", None)
+        if ratio:
+            payload["ratio"] = ratio
+        return await self._video.create(
+            api_key=route.api_key,
+            base_url=route.base_url,
+            model=route.model_key,
+            prompt=prompt,
+            parameters=payload,
+        )
+
+    async def generate_audio(
+        self,
+        route: MediaModelRoute,
+        prompt: str,
+        parameters: dict[str, object],
+        input_asset_paths: list[str],
+        input_asset_paths_by_parameter: dict[str, list[str]] | None = None,
+    ) -> dict[str, object]:
+        raise AppServerError("当前供应商尚未接通音频处理能力")
+
+    async def generate_transcription(
+        self,
+        route: MediaModelRoute,
+        prompt: str,
+        parameters: dict[str, object],
+        input_asset_paths: list[str],
+        input_asset_paths_by_parameter: dict[str, list[str]] | None = None,
+    ) -> dict[str, object]:
+        raise AppServerError("当前供应商尚未接通语音转写能力")
+
+    async def get_video_status(
+        self, route: MediaModelRoute, provider_task_id: str
+    ) -> dict[str, object]:
+        return await self._video.get_status(
+            api_key=route.api_key,
+            base_url=route.base_url,
+            provider_task_id=provider_task_id,
+        )
 
 
 async def _post_json(url: str, api_key: str, payload: dict[str, object]) -> dict[str, object]:

@@ -8,6 +8,7 @@ from app.delivery.agent.media_tools import (
     AgentMediaToolService,
     media_dynamic_tool_specs,
 )
+from app.modules.drama.canvas import CanvasSnapshot
 
 
 class FakeProviders:
@@ -150,6 +151,25 @@ class FakeMediaProcessing:
 
 
 class FakeDrama:
+    def __init__(self):
+        self.canvas = CanvasSnapshot()
+
+    def read_canvas(self, project_id):
+        assert project_id == "project-1"
+        return self.canvas
+
+    def save_canvas(self, project_id, canvas, expected_revision):
+        assert project_id == "project-1"
+        assert expected_revision == self.canvas.revision
+        self.canvas = CanvasSnapshot(
+            version=canvas.version,
+            revision=self.canvas.revision + 1,
+            nodes=canvas.nodes,
+            edges=canvas.edges,
+            viewport=canvas.viewport,
+        )
+        return self.canvas
+
     def list_projects(self, limit=100):
         return [{"id": "project-1", "title": "Drama"}]
 
@@ -515,6 +535,8 @@ def test_media_dynamic_tool_specs_cover_discovery_and_execution() -> None:
         "zaojing_process_media",
         "zaojing_list_drama_projects",
         "zaojing_get_drama_production",
+        "zaojing_get_drama_canvas",
+        "zaojing_update_drama_canvas",
         "zaojing_get_drama_series",
         "zaojing_get_drama_episode",
         "zaojing_audit_drama_episode",
@@ -545,6 +567,51 @@ def test_media_dynamic_tool_specs_cover_discovery_and_execution() -> None:
         "zaojing_render_episode",
         "zaojing_list_drama_export_manifests",
     }
+
+
+def test_agent_can_read_and_replace_complete_drama_canvas_snapshot() -> None:
+    drama = FakeDrama()
+    service = AgentMediaToolService(
+        FakeProviders(),
+        FakeGeneration(),
+        FakeAssets(),
+        drama=drama,
+    )
+    snapshot = {
+        "projectId": "project-1",
+        "revision": 0,
+        "nodes": [
+            {
+                "id": "node-1",
+                "position": {"x": 10, "y": 20},
+                "data": {
+                    "kind": "generation",
+                    "modality": "image",
+                    "inputModalities": ["image"],
+                    "outputModalities": ["image"],
+                    "parameters": {"prompt": "night scene", "seed": 42},
+                },
+            }
+        ],
+        "edges": [],
+        "viewport": {"x": 12, "y": 5, "zoom": 0.8},
+    }
+
+    updated = asyncio.run(
+        service.handle("zaojing_update_drama_canvas", snapshot)
+    )
+    loaded = asyncio.run(
+        service.handle(
+            "zaojing_get_drama_canvas", {"projectId": "project-1"}
+        )
+    )
+
+    assert updated["success"] is True
+    assert updated["data"]["canvas"]["revision"] == 1
+    assert loaded["data"]["canvas"] == updated["data"]["canvas"]
+    assert loaded["data"]["canvas"]["nodes"][0]["data"]["parameters"][
+        "prompt"
+    ] == "night scene"
 
 
 def test_agent_media_tool_discovers_enabled_models() -> None:

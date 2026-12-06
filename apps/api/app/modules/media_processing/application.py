@@ -12,6 +12,7 @@ from app.modules.media_processing.ports import (
     MediaArtifactPort,
     SpeechSynthesisPort,
     VideoCompositionPort,
+    VideoExtractionPort,
     VideoUpscalePort,
     WhisperTranscriptionPort,
 )
@@ -29,6 +30,7 @@ class MediaProcessingService:
         work_dir: Path,
         audio_normalizer: AudioNormalizationPort | None = None,
         transcriber: WhisperTranscriptionPort | None = None,
+        video_extractor: VideoExtractionPort | None = None,
     ) -> None:
         self._artifacts = artifacts
         self._audio_extractor = audio_extractor
@@ -38,6 +40,68 @@ class MediaProcessingService:
         self._work_dir = work_dir
         self._audio_normalizer = audio_normalizer
         self._transcriber = transcriber
+        self._video_extractor = video_extractor
+
+    def extract_video_result(
+        self,
+        video_asset_id: str,
+        operation: str,
+    ) -> dict[str, object]:
+        operations = {
+            "first_frame": ("image", "first-frame.jpg", "首帧"),
+            "last_frame": ("image", "last-frame.jpg", "尾帧"),
+            "head_3s": ("video", "head-3s.mp4", "开头 3 秒"),
+            "tail_3s": ("video", "tail-3s.mp4", "结尾 3 秒"),
+        }
+        if operation != "audio" and operation not in operations:
+            raise ProviderConfigurationError("不支持的视频提取操作")
+        video = self._artifacts.get(video_asset_id)
+        if video.get("type") != "video":
+            raise ProviderConfigurationError("视频提取只接受视频素材")
+        source_path, _ = self._artifacts.get_content(video_asset_id)
+        if operation == "audio":
+            return self.extract_audio(video_asset_id)
+        if not self._video_extractor:
+            raise ProviderConfigurationError("视频提取器尚未配置")
+
+        asset_type, suffix, label = operations[operation]
+        destination = self._work_dir / f"{uuid.uuid4()}{Path(suffix).suffix}"
+        destination.parent.mkdir(parents=True, exist_ok=True)
+        try:
+            source = Path(source_path)
+            if asset_type == "image":
+                self._video_extractor.extract_frame(
+                    source,
+                    destination,
+                    from_end=operation == "last_frame",
+                )
+            else:
+                self._video_extractor.extract_segment(
+                    source,
+                    destination,
+                    from_end=operation == "tail_3s",
+                    duration_seconds=3,
+                )
+            filename = f"{video_asset_id}-{suffix}"
+            asset_id = self._artifacts.import_local(
+                source_path=destination,
+                asset_type=asset_type,
+                filename=filename,
+                metadata={
+                    "operation": f"extract_video_{operation}",
+                    "sourceAssetId": video_asset_id,
+                    "originalFilename": filename,
+                },
+            )
+        finally:
+            destination.unlink(missing_ok=True)
+        return {
+            "assetId": asset_id,
+            "sourceAssetId": video_asset_id,
+            "type": asset_type,
+            "title": f"{label} · {video.get('name') or video_asset_id}",
+            "url": f"/api/assets/{asset_id}",
+        }
 
     def extract_audio(self, video_asset_id: str) -> dict[str, object]:
         video = self._artifacts.get(video_asset_id)

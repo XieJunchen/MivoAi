@@ -1,5 +1,5 @@
-import { WorkspaceShell } from "../_components/workspace/WorkspaceShell";
+import { MivoAgentWorkspace } from "../_studio/mivoAgentWorkspace";
 
 export default function ChatPage() {
-  return <WorkspaceShell />;
+  return <MivoAgentWorkspace />;
 }
