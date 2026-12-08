@@ -15,14 +15,19 @@ type LayoutPatch = Partial<
 export function useDramaCanvas(projectId: string) {
   const [snapshot, setSnapshot] = useState<CanvasSnapshot>();
   const [state, setState] = useState<CanvasState>({ kind: "loading" });
+  const stateRef = useRef<CanvasState>(state);
+  stateRef.current = state;
   const [loadAttempt, setLoadAttempt] = useState(0);
   const latest = useRef<CanvasSnapshot | undefined>(undefined);
   const pending = useRef<CanvasSnapshot | undefined>(undefined);
   const running = useRef(false);
   const revision = useRef(0);
+  const saveTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
 
   useEffect(() => {
     const controller = new AbortController();
+    if (saveTimer.current) clearTimeout(saveTimer.current);
+    saveTimer.current = undefined;
     loadDramaCanvas(projectId, controller.signal).then(
       (data) => {
         if (controller.signal.aborted) return;
@@ -38,7 +43,18 @@ export function useDramaCanvas(projectId: string) {
         }
       },
     );
-    return () => controller.abort();
+    return () => {
+      controller.abort();
+      const queued = pending.current;
+      if (queued && !running.current && stateRef.current.kind !== "conflict") {
+        void saveDramaCanvas(projectId, {
+          ...queued,
+          revision: revision.current,
+        }).catch(() => undefined);
+      }
+      if (saveTimer.current) clearTimeout(saveTimer.current);
+      saveTimer.current = undefined;
+    };
   }, [projectId, loadAttempt]);
 
   const unsaved =
@@ -56,6 +72,8 @@ export function useDramaCanvas(projectId: string) {
   }, [unsaved]);
 
   async function savePending() {
+    if (saveTimer.current) clearTimeout(saveTimer.current);
+    saveTimer.current = undefined;
     if (running.current || !pending.current || state.kind === "conflict")
       return;
     running.current = true;
@@ -98,7 +116,12 @@ export function useDramaCanvas(projectId: string) {
     latest.current = next;
     pending.current = next;
     setSnapshot(next);
-    void savePending();
+    setState({ kind: "saving" });
+    if (saveTimer.current) clearTimeout(saveTimer.current);
+    saveTimer.current = setTimeout(() => {
+      saveTimer.current = undefined;
+      void savePending();
+    }, 450);
   }
 
   function reload(options: { discardLocalChanges?: boolean } = {}) {

@@ -80,6 +80,7 @@ type CardData = {
 };
 type GraphNode = Node<CardData, "card">;
 type GraphEdge = Edge<{ onDelete: () => void }>;
+type CanvasViewportPreference = Viewport & { width?: number; height?: number };
 type ConnectionDraft = {
   nodeId: string;
   handleType: "source" | "target";
@@ -530,7 +531,9 @@ function DramaGraph({
       })),
     [snapshot.edges, edgeId, locked, onCommit],
   );
-  const { x, y, zoom, width, height } = snapshot.viewport;
+  const savedViewport = canvasViewportPreference(projectId);
+  const storedViewport = snapshot.viewport as Partial<CanvasViewportPreference>;
+  const { x, y, zoom, width, height } = savedViewport ?? storedViewport;
   const similarSize =
     dimensions &&
     (width && height
@@ -538,7 +541,7 @@ function DramaGraph({
         Math.abs(dimensions.height / height - 1) < 0.22
       : dimensions.width >= 860);
   const viewport =
-    similarSize && typeof zoom === "number"
+    similarSize && typeof x === "number" && typeof y === "number" && typeof zoom === "number"
       ? {
           x: x + (width ? (dimensions.width - width) / 2 : 0),
           y: y + (height ? (dimensions.height - height) / 2 : 0),
@@ -672,11 +675,6 @@ function DramaGraph({
       setMeasuredDimensions((current) => ({ ...current, ...measured }));
     if (Object.keys(moved).length) {
       setPositions((current) => ({ ...current, ...moved }));
-      onCommit({
-        nodes: snapshot.nodes.map((node) =>
-          moved[node.id] ? { ...node, position: moved[node.id] } : node,
-        ),
-      });
     }
   }
 
@@ -1138,7 +1136,15 @@ function DramaGraph({
   function persistViewport(view: Viewport) {
     const width = surfaceRef.current?.clientWidth;
     const height = surfaceRef.current?.clientHeight;
-    if (width && height) onCommit({ viewport: { ...view, width, height } });
+    if (!width || !height || typeof window === "undefined") return;
+    try {
+      window.localStorage.setItem(
+        `mivo:drama-canvas-viewport:${projectId}`,
+        JSON.stringify({ ...view, width, height }),
+      );
+    } catch {
+      // Viewport persistence is best-effort and must not block canvas interaction.
+    }
   }
 
   const contextNode = contextMenu?.nodeId
@@ -1213,9 +1219,17 @@ function DramaGraph({
             draggingNode.current = true;
             setIsNodeDragging(true);
           }}
-          onNodeDragStop={() => {
+          onNodeDragStop={(_, node) => {
             draggingNode.current = false;
             setIsNodeDragging(false);
+            const currentNode = flow.getNode(node.id);
+            const position = currentNode?.position ?? node.position;
+            setPositions((current) => ({ ...current, [node.id]: position }));
+            onCommit({
+              nodes: snapshot.nodes.map((item) =>
+                item.id === node.id ? { ...item, position } : item,
+              ),
+            });
           }}
           onNodeClick={(_, node) => {
             if (canvasPickingReference && node.id !== selectedId) {
@@ -1626,6 +1640,29 @@ function modalityTitle(modality: CanvasModality) {
   return { text: "文本", image: "图片", video: "视频", audio: "语音" }[modality];
 }
 
+function canvasViewportPreference(projectId: string): CanvasViewportPreference | undefined {
+  if (typeof window === "undefined") return undefined;
+  try {
+    const stored = window.localStorage.getItem(`mivo:drama-canvas-viewport:${projectId}`);
+    if (!stored) return undefined;
+    const value = JSON.parse(stored) as Partial<CanvasViewportPreference>;
+    if (
+      typeof value.x !== "number" || !Number.isFinite(value.x) ||
+      typeof value.y !== "number" || !Number.isFinite(value.y) ||
+      typeof value.zoom !== "number" || !Number.isFinite(value.zoom)
+    ) return undefined;
+    return {
+      x: value.x,
+      y: value.y,
+      zoom: value.zoom,
+      ...(typeof value.width === "number" ? { width: value.width } : {}),
+      ...(typeof value.height === "number" ? { height: value.height } : {}),
+    };
+  } catch {
+    return undefined;
+  }
+}
+
 function statusLabel(status: string) {
   return {
     idle: "等待生成",
@@ -1671,7 +1708,7 @@ function CanvasNodeEditor({
   useEffect(() => setDraft(data), [data]);
   const modality = draft.modality ?? "image";
   const taskInProgress = ["queued", "running"].includes(String(draft.status));
-  const canResumeTask = taskInProgress && typeof draft.taskId === "string" && !busy;
+  const canResumeTask = taskInProgress && typeof draft.taskId === "string";
   const taskType = modality === "image" ? "image_generation" : modality === "video" ? "video_generation" : "audio_processing";
   const compatibleModels = models.filter((model) => model.capabilities.includes(taskType));
   const model = compatibleModels.find((item) => item.id === draft.modelId) ?? compatibleModels[0];
@@ -1824,8 +1861,12 @@ function CanvasNodeEditor({
   const resumeTask = async (taskId: string) => {
     setBusy(true);
     setNotice("");
+    let lastSavedStatus = String(draft.status ?? "running");
     try {
       const completed = await pollMediaTask(taskId, (next) => {
+        if (["succeeded", "failed", "canceled"].includes(next.status)) return;
+        if (next.status === lastSavedStatus) return;
+        lastSavedStatus = next.status;
         save({ taskId, status: next.status });
       }, new AbortController().signal);
       save({
@@ -1836,6 +1877,7 @@ function CanvasNodeEditor({
       });
       if (completed.status === "failed") setNotice(completed.errorMessage || "生成失败");
     } catch (error) {
+      save({ taskId, status: String(draft.status ?? "running") });
       setNotice(error instanceof Error ? error.message : "任务跟踪失败");
     } finally {
       setBusy(false);
@@ -1878,17 +1920,26 @@ function CanvasNodeEditor({
         clientRequestId: crypto.randomUUID(),
       });
       save({ ...invocation, taskId: task.id, status: task.status });
-      const completed = await pollMediaTask(task.id, (next) => {
-        save({ ...invocation, taskId: task.id, status: next.status });
-      }, new AbortController().signal);
-      save({
-        ...invocation,
-        taskId: task.id,
-        status: completed.status,
-        resultAssetIds: [...new Set([...(draft.resultAssetIds ?? []), ...completed.resultAssetIds])],
-        selectedResultAssetId: completed.resultAssetIds[0] ?? draft.selectedResultAssetId,
-      });
-      if (completed.status === "failed") setNotice(completed.errorMessage || "生成失败");
+      let lastSavedStatus = task.status;
+      try {
+        const completed = await pollMediaTask(task.id, (next) => {
+          if (["succeeded", "failed", "canceled"].includes(next.status)) return;
+          if (next.status === lastSavedStatus) return;
+          lastSavedStatus = next.status;
+          save({ ...invocation, taskId: task.id, status: next.status });
+        }, new AbortController().signal);
+        save({
+          ...invocation,
+          taskId: task.id,
+          status: completed.status,
+          resultAssetIds: [...new Set([...(draft.resultAssetIds ?? []), ...completed.resultAssetIds])],
+          selectedResultAssetId: completed.resultAssetIds[0] ?? draft.selectedResultAssetId,
+        });
+        if (completed.status === "failed") setNotice(completed.errorMessage || "生成失败");
+      } catch (error) {
+        save({ ...invocation, taskId: task.id, status: "running" });
+        setNotice(error instanceof Error ? `${error.message}，可继续跟踪任务` : "跟踪中断，可继续跟踪任务");
+      }
     } catch (error) {
       save({ ...invocation, status: "failed" });
       setNotice(error instanceof Error ? error.message : "生成失败");
@@ -2087,20 +2138,24 @@ function CanvasNodeEditor({
               ))}
             {notice && <p role="alert" className="drama-generation-notice">{notice}</p>}
             <div className="drama-generation-actions">
-              <button type="button" className={`drama-generate-button${busy ? " is-busy" : ""}`} disabled={locked || busy || taskInProgress || !model || modality === "text"} onClick={() => void run()}>
-                {busy ? <LoaderCircle size={15} className="drama-generation-spinner" /> : <WandSparkles size={15} />}
-                {busy ? (draft.taskId ? "处理中" : "提交中") : taskInProgress ? "任务进行中" : "生成"}
+              <button
+                type="button"
+                className={`drama-generate-button${busy ? " is-busy" : ""}`}
+                disabled={locked || busy || (taskInProgress && !canResumeTask) || !model || modality === "text"}
+                onClick={() => void (taskInProgress && canResumeTask ? resumeTask(String(draft.taskId)) : run())}
+              >
+                {busy
+                  ? <LoaderCircle size={15} className="drama-generation-spinner" />
+                  : taskInProgress
+                    ? <RotateCw size={15} />
+                    : <WandSparkles size={15} />}
+                {busy ? (draft.taskId ? "处理中" : "提交中") : taskInProgress ? "继续跟踪" : "生成"}
               </button>
-              {(busy || (draft.status && draft.status !== "idle")) && (
+              {!busy && (draft.status && draft.status !== "idle") && (
                 <span className={`drama-generation-status is-${String(draft.status ?? "idle")}`} role="status">
                   <span className="drama-generation-status-dot" aria-hidden="true" />
                   {statusLabel(String(draft.status ?? "idle"))}
                 </span>
-              )}
-              {canResumeTask && (
-                <button type="button" className="drama-resume-button" disabled={locked} onClick={() => void resumeTask(String(draft.taskId))}>
-                  <RotateCw size={13} />继续跟踪
-                </button>
               )}
             </div>
           </section>
