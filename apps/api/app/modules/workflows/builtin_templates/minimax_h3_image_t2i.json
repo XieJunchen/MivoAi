@@ -8,6 +8,9 @@
   "replacesFingerprints": [
     "5f9dd4240f24836b61aa331fe197bfc03e4a43f735d6902d10d77e7731a703de"
   ],
+  "aliases": [
+    "mivo_std_minimax_h3_image_t2i.json"
+  ],
   "sourceFingerprint": "0dfcb20ad7631aeeb320b960daaef31099ec1a662e3e2f77e838251cef3561ee",
   "workflow": {
     "apiGraph": {

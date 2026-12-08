@@ -1,7 +1,6 @@
 "use client";
 
 import {
-  ArrowRight,
   CheckCircle2,
   FileText as FileReferenceIcon,
   FlaskConical,
@@ -20,6 +19,7 @@ import {
   XCircle,
 } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import {
   loadAssets,
   uploadAssets as uploadLibraryAssets,
@@ -66,6 +66,20 @@ const filters = [
 ] as const;
 
 const standardWorkflowSpecs = [
+  {
+    title: "Qwen Image 2.1 文生图",
+    description: "纯文本生成高质量图片，支持比例与像素配置。",
+    capability: "image_generation" as const,
+    references: "0 张参考",
+    filenames: ["mivo_std_qwen_image_2_1_t2i.json"],
+  },
+  {
+    title: "Qwen Image 2.1 多图参考生图",
+    description: "可组合多张参考图进行角色、场景与风格创作。",
+    capability: "image_generation" as const,
+    references: "1–16 张参考",
+    filenames: ["mivo_std_qwen_image_2_1_multiref.json"],
+  },
   {
     title: "MiniMax 文生图",
     description: "无参考图，生成角色、场景、道具与关键帧资产。",
@@ -180,6 +194,9 @@ export function WorkflowManager({ onModelsChanged }: WorkflowManagerProps) {
   const [testingId, setTestingId] = useState<string | null>(null);
   const [setupWorkflowId, setSetupWorkflowId] = useState<string | null>(null);
   const [testPrompts, setTestPrompts] = useState<Record<string, string>>({});
+  const [testParameterValues, setTestParameterValues] = useState<
+    Record<string, Record<string, string>>
+  >({});
   const [results, setResults] = useState<Record<string, ImportedWorkflow>>({});
   const [rowErrors, setRowErrors] = useState<Record<string, string>>({});
   const [editingId, setEditingId] = useState<string | null>(null);
@@ -199,6 +216,7 @@ export function WorkflowManager({ onModelsChanged }: WorkflowManagerProps) {
     {},
   );
   const [uploadingTestAssets, setUploadingTestAssets] = useState(false);
+  const [portalTarget, setPortalTarget] = useState<HTMLElement | null>(null);
 
   async function refresh() {
     setLoading(true);
@@ -212,6 +230,28 @@ export function WorkflowManager({ onModelsChanged }: WorkflowManagerProps) {
           if (item.workflowId && next[item.workflowId] === undefined) {
             next[item.workflowId] = item.testPrompt || defaultTestPrompt;
           }
+        }
+        return next;
+      });
+      setTestParameterValues((current) => {
+        const next = { ...current };
+        for (const item of catalog.workflows) {
+          if (!item.workflowId) continue;
+          const values = { ...next[item.workflowId] };
+          for (const parameter of item.parameters) {
+            if (
+              parameter.type === "assets" ||
+              parameter.semanticKey === "prompt" ||
+              parameter.key === "prompt" ||
+              values[parameter.key] !== undefined ||
+              parameter.default === undefined ||
+              parameter.default === null
+            ) {
+              continue;
+            }
+            values[parameter.key] = String(parameter.default);
+          }
+          next[item.workflowId] = values;
         }
         return next;
       });
@@ -264,6 +304,10 @@ export function WorkflowManager({ onModelsChanged }: WorkflowManagerProps) {
   }
 
   useEffect(() => {
+    setPortalTarget(document.body);
+  }, []);
+
+  useEffect(() => {
     void refresh();
   }, []);
 
@@ -272,38 +316,44 @@ export function WorkflowManager({ onModelsChanged }: WorkflowManagerProps) {
   }, []);
 
   useEffect(() => {
-    if (!editingId) return;
-    const frame = window.requestAnimationFrame(() => {
-      document
-        .getElementById("workflow-configurator")
-        ?.scrollIntoView({ behavior: "smooth", block: "start" });
-    });
-    return () => window.cancelAnimationFrame(frame);
-  }, [editingId]);
-
-  useEffect(() => {
-    if (!setupWorkflowId) return;
+    if (!setupWorkflowId && !editingId) return;
     const previousOverflow = document.body.style.overflow;
     document.body.style.overflow = "hidden";
     const closeOnEscape = (event: KeyboardEvent) => {
-      if (event.key === "Escape") setSetupWorkflowId(null);
+      if (event.key === "Escape") {
+        setSetupWorkflowId(null);
+        setEditingId(null);
+      }
     };
     window.addEventListener("keydown", closeOnEscape);
-    const frame = window.requestAnimationFrame(() => {
-      document
-        .getElementById(`workflow-row-${setupWorkflowId}`)
-        ?.scrollIntoView({ behavior: "smooth", block: "center" });
-    });
     return () => {
       document.body.style.overflow = previousOverflow;
       window.removeEventListener("keydown", closeOnEscape);
-      window.cancelAnimationFrame(frame);
     };
-  }, [setupWorkflowId]);
+  }, [setupWorkflowId, editingId]);
+
+  const catalogItems = useMemo(() => {
+    const hiddenAliases = new Set<string>();
+    const specifications = [
+      ...standardWorkflowSpecs,
+      ...utilityWorkflowSpecs,
+    ];
+    for (const specification of specifications) {
+      const matching = specification.filenames
+        .map((filename) => items.find((item) => item.filename === filename))
+        .filter((item): item is WorkflowCatalogItem => Boolean(item));
+      if (matching.length < 2) continue;
+      const preferred = matching.find((item) => item.imported) ?? matching[0];
+      for (const item of matching) {
+        if (item.filename !== preferred.filename) hiddenAliases.add(item.filename);
+      }
+    }
+    return items.filter((item) => !hiddenAliases.has(item.filename));
+  }, [items]);
 
   const visibleItems = useMemo(() => {
     const query = search.trim().toLowerCase();
-    return items.filter((item) => {
+    const visible = catalogItems.filter((item) => {
       if (
         filter === "standard" &&
         ![...standardWorkflowSpecs, ...utilityWorkflowSpecs].some((spec) =>
@@ -316,7 +366,19 @@ export function WorkflowManager({ onModelsChanged }: WorkflowManagerProps) {
       if (filter === "imported" && !item.imported) return false;
       return !query || item.filename.toLowerCase().includes(query);
     });
-  }, [filter, items, search]);
+    if (filter !== "standard") return visible;
+
+    const specifications = [...standardWorkflowSpecs, ...utilityWorkflowSpecs];
+    return visible.sort((left, right) => {
+      const leftOrder = specifications.findIndex((spec) =>
+        spec.filenames.includes(left.filename),
+      );
+      const rightOrder = specifications.findIndex((spec) =>
+        spec.filenames.includes(right.filename),
+      );
+      return leftOrder - rightOrder;
+    });
+  }, [catalogItems, filter, search]);
 
   const editingItem = useMemo(
     () =>
@@ -324,6 +386,10 @@ export function WorkflowManager({ onModelsChanged }: WorkflowManagerProps) {
         ? items.find((item) => item.workflowId === editingId) ?? null
         : null,
     [editingId, items],
+  );
+  const setupItem = useMemo(
+    () => items.find((item) => item.workflowId === setupWorkflowId) ?? null,
+    [items, setupWorkflowId],
   );
   const editingInputs = useMemo(() => {
     const query = inputSearch.trim().toLowerCase();
@@ -418,6 +484,29 @@ export function WorkflowManager({ onModelsChanged }: WorkflowManagerProps) {
 
   async function runTest(item: WorkflowCatalogItem) {
     if (!item.workflowId) return;
+    const prompt = requiresTestPrompt(item.capability)
+      ? testPrompts[item.workflowId] ?? defaultTestPrompt
+      : "";
+    const parameterValues: Record<string, unknown> = {};
+    for (const parameter of item.parameters) {
+      if (
+        parameter.type === "assets" ||
+        parameter.semanticKey === "prompt" ||
+        parameter.key === "prompt"
+      ) {
+        continue;
+      }
+      const value = testParameterValues[item.workflowId]?.[parameter.key];
+      if (value === undefined || value === "") continue;
+      if (parameter.type === "boolean") {
+        parameterValues[parameter.key] = value === "true";
+      } else if (parameter.type === "integer" || parameter.type === "number") {
+        const parsed = Number(value);
+        if (Number.isFinite(parsed)) parameterValues[parameter.key] = parsed;
+      } else {
+        parameterValues[parameter.key] = value;
+      }
+    }
     const referenceParameters = item.parameters.filter(
       (parameter) => parameter.type === "assets",
     );
@@ -461,8 +550,9 @@ export function WorkflowManager({ onModelsChanged }: WorkflowManagerProps) {
     try {
       const result = await testWorkflow(
         item.workflowId,
-        testPrompts[item.workflowId] ?? defaultTestPrompt,
+        prompt,
         selectedAssets,
+        parameterValues,
       );
       setResults((current) => ({ ...current, [item.filename]: result }));
       await refresh();
@@ -839,9 +929,9 @@ export function WorkflowManager({ onModelsChanged }: WorkflowManagerProps) {
           <p>导入 ComfyUI 工作流，配置参数并通过测试后启用。</p>
         </div>
         <div className="workflow-catalog-counts" aria-label="工作流数量">
-          <span><strong>{items.filter((item) => item.imported).length}</strong> 已导入</span>
-          <span><strong>{items.filter((item) => item.imported && item.status !== "ready").length}</strong> 需处理</span>
-          <span><strong>{items.filter((item) => !item.imported).length}</strong> 可导入</span>
+          <span><strong>{catalogItems.filter((item) => item.imported).length}</strong> 已导入</span>
+          <span><strong>{catalogItems.filter((item) => item.imported && item.status !== "ready").length}</strong> 需处理</span>
+          <span><strong>{catalogItems.filter((item) => !item.imported).length}</strong> 可导入</span>
         </div>
       </div>
 
@@ -883,31 +973,15 @@ export function WorkflowManager({ onModelsChanged }: WorkflowManagerProps) {
         </div>
       )}
 
-      <div className={`workflow-list${setupWorkflowId ? " is-onboarding" : ""}`}>
+      <div className="workflow-list">
         {visibleItems.map((item) => {
           const draft = drafts[item.filename] ?? {
             name: item.name,
             capability: "image_generation" as const,
           };
-          const result = results[item.filename];
-          const testAssetPath = result?.testAssetUrl ??
-            (item.testAssetId ? `/api/assets/${item.testAssetId}` : null);
-          const testAssetUrl = testAssetPath
-            ? backendResourceUrl(testAssetPath)
-            : null;
-          const referenceParameters = item.parameters.filter(
-            (parameter) => parameter.type === "assets",
-          );
-          const selectedTestAssets = item.workflowId
-            ? testAssetIds[item.workflowId] ?? []
-            : [];
           return (
             <article
-              className={`workflow-row${item.workflowId && setupWorkflowId === item.workflowId ? " is-selected" : ""}`}
-              id={item.workflowId ? `workflow-row-${item.workflowId}` : undefined}
-              role={setupWorkflowId === item.workflowId ? "dialog" : undefined}
-              aria-modal={setupWorkflowId === item.workflowId ? true : undefined}
-              aria-label={setupWorkflowId === item.workflowId ? `${item.name} 接入测试` : undefined}
+              className="workflow-row"
               key={item.filename}
             >
               <div className="workflow-file">
@@ -1039,204 +1113,8 @@ export function WorkflowManager({ onModelsChanged }: WorkflowManagerProps) {
                 )}
               </div>
 
-              {item.workflowId && setupWorkflowId === item.workflowId && (
-                <section className="workflow-onboarding">
-                  <header className="workflow-onboarding-head">
-                    <div>
-                      <strong>工作流接入</strong>
-                      <span>参数设置 → 准备测试素材 → 运行测试 → 启用模型</span>
-                    </div>
-                    <span className={`workflow-onboarding-status is-${item.status}`}>
-                      {item.status === "ready" ? "已启用" : item.status === "tested" ? "测试通过 · 未启用" : item.status === "disabled" ? "已停用" : item.status === "failed" ? "测试失败" : "等待测试"}
-                    </span>
-                  </header>
-                  <label className="workflow-onboarding-prompt">
-                    <span>测试提示词</span>
-                    <textarea
-                      rows={3}
-                      value={testPrompts[item.workflowId] ?? defaultTestPrompt}
-                      onChange={(event) =>
-                        setTestPrompts((current) => ({
-                          ...current,
-                          [item.workflowId!]: event.target.value,
-                        }))
-                      }
-                    />
-                  </label>
-                  <p className="workflow-onboarding-step-label">
-                    {referenceParameters.length ? "测试素材 · 添加工作流需要的参考素材" : "无需准备参考素材"}
-                  </p>
-                </section>
-              )}
-
-              {setupWorkflowId === item.workflowId && item.workflowId &&
-                referenceParameters.map((referenceParameter) => {
-                  const assetType =
-                    referenceParameter.assetType ?? "image";
-                  const config = testAssetTypeConfig[assetType];
-                  const assetsOfType = testLibraryAssets.filter(
-                    (asset) => asset.type === assetType,
-                  );
-                  const selectedOfType = selectedTestAssets.filter(
-                    (assetId) =>
-                      assetsOfType.some((asset) => asset.id === assetId),
-                  );
-                  return (
-                    <div
-                      className="workflow-test-assets workflow-onboarding-assets"
-                      key={referenceParameter.key}
-                    >
-                      <div className="workflow-test-assets-head">
-                        <span>{config.label}</span>
-                        <small>
-                          需要 {referenceParameter.min ?? 0}
-                          {referenceParameter.max !==
-                          referenceParameter.min
-                            ? `–${referenceParameter.max}`
-                            : ""}{" "}
-                          个 · 已选 {selectedOfType.length} 个
-                        </small>
-                      </div>
-                      <div className="workflow-test-asset-controls">
-                        <select
-                          value=""
-                          aria-label={`${item.name} 添加${config.noun}`}
-                          onChange={(event) =>
-                            addTestAsset(
-                              item.workflowId!,
-                              event.target.value,
-                            )
-                          }
-                        >
-                          <option value="">
-                            从素材库选择{config.noun}…
-                          </option>
-                          {assetsOfType
-                            .filter(
-                              (asset) =>
-                                !selectedTestAssets.includes(asset.id),
-                            )
-                            .map((asset) => (
-                              <option key={asset.id} value={asset.id}>
-                                {assetName(asset)}
-                              </option>
-                            ))}
-                        </select>
-                        <label className="workflow-test-upload">
-                          {uploadingTestAssets ? (
-                            <LoaderCircle className="spin" size={14} />
-                          ) : (
-                            <Plus size={14} />
-                          )}
-                          上传{config.noun}
-                          <input
-                            type="file"
-                            accept={config.accept}
-                            multiple
-                            disabled={uploadingTestAssets}
-                            onChange={(event) => {
-                              void uploadTestAssets(
-                                item.workflowId!,
-                                Array.from(event.target.files ?? []),
-                              );
-                              event.target.value = "";
-                            }}
-                          />
-                        </label>
-                      </div>
-                      {selectedOfType.length > 0 && (
-                        <div className="workflow-test-asset-list">
-                          {selectedOfType.map((assetId, index) => {
-                            const asset = assetsOfType.find(
-                              (candidate) => candidate.id === assetId,
-                            );
-                            return (
-                              <button
-                                key={assetId}
-                                type="button"
-                                title={`移除测试${config.noun}`}
-                                onClick={() =>
-                                  removeTestAsset(
-                                    item.workflowId!,
-                                    assetId,
-                                  )
-                                }
-                              >
-                                {assetType === "image" ? (
-                                  <img
-                                    src={
-                                      backendResourceUrl(
-                                        asset?.url ?? `/api/assets/${assetId}`,
-                                      )
-                                    }
-                                    alt={`测试参考${config.noun} ${index + 1}`}
-                                  />
-                                ) : (
-                                  <span className="workflow-test-file-preview">
-                                    {assetType === "video" ? (
-                                      <VideoIcon size={20} />
-                                    ) : (
-                                      <Music2Icon size={20} />
-                                    )}
-                                  </span>
-                                )}
-                                <span>{index + 1}</span>
-                                <X size={12} />
-                              </button>
-                            );
-                          })}
-                        </div>
-                      )}
-                    </div>
-                  );
-                })}
-
-              {setupWorkflowId === item.workflowId && item.workflowId && (
-                <div className="workflow-onboarding-footer">
-                  <span>运行测试并检查输出</span>
-                  <button
-                    className="test-button"
-                    type="button"
-                    disabled={testingId === item.workflowId}
-                    onClick={() => void runTest(item)}
-                  >
-                    {testingId === item.workflowId ? (
-                      <LoaderCircle className="spin" size={14} />
-                    ) : (
-                      <FlaskConical size={14} />
-                    )}
-                    {testingId === item.workflowId ? "测试运行中…" : "运行测试"}
-                  </button>
-                    {["tested", "ready", "disabled"].includes(item.status) && (
-                    <span>测试通过。确认参数配置后，再手动启用模型。</span>
-                  )}
-                </div>
-              )}
-
               {rowErrors[item.filename] && (
                 <p className="workflow-row-error">{rowErrors[item.filename]}</p>
-              )}
-              {setupWorkflowId === item.workflowId && testAssetUrl && (
-                <div className="workflow-test-result">
-                  <CheckCircle2 size={15} />
-                  <span>{result?.testMessage || item.testMessage || "测试通过"}</span>
-                  {[
-                    "video_generation",
-                    "video_processing",
-                  ].includes(result?.capability ?? item.capability ?? "") ? (
-                    <video src={testAssetUrl} controls />
-                  ) : (result?.capability ?? item.capability) ===
-                    "audio_processing" ? (
-                    <audio src={testAssetUrl} controls />
-                  ) : (result?.capability ?? item.capability) ===
-                    "transcription" ? (
-                    <a href={testAssetUrl} target="_blank" rel="noreferrer">
-                      查看 / 下载字幕 JSON
-                    </a>
-                  ) : (
-                    <img src={testAssetUrl} alt="工作流测试结果" />
-                  )}
-                </div>
               )}
               {item.workflowId && editingId === "__legacy_inline_editor__" && (
                 <div className="workflow-parameter-editor">
@@ -1547,8 +1425,254 @@ export function WorkflowManager({ onModelsChanged }: WorkflowManagerProps) {
         })}
       </div>
 
-      {editingItem && editingItem.workflowId && (
-        <WorkflowConfigurator
+      {portalTarget && setupItem?.workflowId && createPortal((() => {
+        const workflowId = setupItem.workflowId!;
+        const result = results[setupItem.filename];
+        const testAssetPath = result?.testAssetUrl ??
+          (setupItem.testAssetId ? `/api/assets/${setupItem.testAssetId}` : null);
+        const testAssetUrl = testAssetPath
+          ? backendResourceUrl(testAssetPath)
+          : null;
+        const referenceParameters = setupItem.parameters.filter(
+          (parameter) => parameter.type === "assets",
+        );
+        const configurableTestParameters = setupItem.parameters.filter(
+          (parameter) =>
+            parameter.type !== "assets" &&
+            parameter.semanticKey !== "prompt" &&
+            parameter.key !== "prompt",
+        );
+        const selectedTestAssets = testAssetIds[workflowId] ?? [];
+
+        return (
+          <div
+            className="workflow-dialog-backdrop workflow-dialog-theme"
+            onMouseDown={(event) => {
+              if (event.target === event.currentTarget) setSetupWorkflowId(null);
+            }}
+          >
+            <section
+              className="workflow-test-dialog"
+              role="dialog"
+              aria-modal="true"
+              aria-labelledby="workflow-test-title"
+            >
+              <header className="workflow-dialog-head">
+                <div>
+                  <h2 id="workflow-test-title">{setupItem.name}</h2>
+                  <p>{setupItem.filename} <span>·</span> {capabilityLabel(setupItem.capability)}</p>
+                </div>
+                <div className="workflow-dialog-head-actions">
+                  <span className={`workflow-onboarding-status is-${setupItem.status}`}>
+                    {setupItem.status === "ready" ? "已启用" : setupItem.status === "tested" ? "测试通过" : setupItem.status === "disabled" ? "已停用" : setupItem.status === "failed" ? "测试失败" : "待测试"}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setSetupWorkflowId(null)}
+                    aria-label="关闭测试窗口"
+                  >
+                    <X size={19} />
+                  </button>
+                </div>
+              </header>
+
+              <div className="workflow-test-dialog-body">
+                {requiresTestPrompt(setupItem.capability) && (
+                  <label className="workflow-onboarding-prompt">
+                    <span>测试提示词</span>
+                    <textarea
+                      rows={3}
+                      value={testPrompts[workflowId] ?? defaultTestPrompt}
+                      onChange={(event) =>
+                        setTestPrompts((current) => ({
+                          ...current,
+                          [workflowId]: event.target.value,
+                        }))
+                      }
+                    />
+                  </label>
+                )}
+
+                {configurableTestParameters.length > 0 && (
+                  <section className="workflow-test-parameters">
+                    <div className="workflow-test-parameters-head">
+                      <strong>执行参数</strong>
+                      <span>使用本次测试值，未修改项沿用工作流默认值</span>
+                    </div>
+                    <div className="workflow-test-parameters-grid">
+                      {configurableTestParameters.map((parameter) => {
+                        const value =
+                          testParameterValues[workflowId]?.[parameter.key] ??
+                          (parameter.default == null ? "" : String(parameter.default));
+                        const updateValue = (nextValue: string) =>
+                          setTestParameterValues((current) => ({
+                            ...current,
+                            [workflowId]: {
+                              ...current[workflowId],
+                              [parameter.key]: nextValue,
+                            },
+                          }));
+
+                        return (
+                          <label className="workflow-test-parameter" key={parameter.key}>
+                            <span>{parameter.label}</span>
+                            {parameter.options?.length ? (
+                              <select value={value} onChange={(event) => updateValue(event.target.value)}>
+                                {parameter.options.map((option) => (
+                                  <option key={String(option)} value={String(option)}>
+                                    {String(option)}
+                                  </option>
+                                ))}
+                              </select>
+                            ) : parameter.type === "boolean" ? (
+                              <select value={value || "false"} onChange={(event) => updateValue(event.target.value)}>
+                                <option value="true">开启</option>
+                                <option value="false">关闭</option>
+                              </select>
+                            ) : (
+                              <input
+                                type={parameter.type === "integer" || parameter.type === "number" ? "number" : "text"}
+                                value={value}
+                                min={parameter.min}
+                                max={parameter.max}
+                                step={parameter.type === "integer" ? 1 : "any"}
+                                onChange={(event) => updateValue(event.target.value)}
+                              />
+                            )}
+                          </label>
+                        );
+                      })}
+                    </div>
+                  </section>
+                )}
+
+                {referenceParameters.map((referenceParameter) => {
+                  const assetType = referenceParameter.assetType ?? "image";
+                  const config = testAssetTypeConfig[assetType];
+                  const assetsOfType = testLibraryAssets.filter(
+                    (asset) => asset.type === assetType,
+                  );
+                  const selectedOfType = selectedTestAssets.filter((assetId) =>
+                    assetsOfType.some((asset) => asset.id === assetId),
+                  );
+
+                  return (
+                    <section className="workflow-test-assets" key={referenceParameter.key}>
+                      <div className="workflow-test-assets-head">
+                        <span>{config.label}</span>
+                        <small>
+                          {referenceParameter.min ?? 0}
+                          {referenceParameter.max !== referenceParameter.min
+                            ? `–${referenceParameter.max}`
+                            : ""} 个 · 已选 {selectedOfType.length}
+                        </small>
+                      </div>
+                      <div className="workflow-test-asset-controls">
+                        <select
+                          value=""
+                          aria-label={`添加${config.noun}`}
+                          onChange={(event) => addTestAsset(workflowId, event.target.value)}
+                        >
+                          <option value="">从素材库选择{config.noun}</option>
+                          {assetsOfType
+                            .filter((asset) => !selectedTestAssets.includes(asset.id))
+                            .map((asset) => (
+                              <option key={asset.id} value={asset.id}>{assetName(asset)}</option>
+                            ))}
+                        </select>
+                        <label className="workflow-test-upload">
+                          {uploadingTestAssets ? <LoaderCircle className="spin" size={14} /> : <Plus size={14} />}
+                          上传{config.noun}
+                          <input
+                            type="file"
+                            accept={config.accept}
+                            multiple
+                            disabled={uploadingTestAssets}
+                            onChange={(event) => {
+                              void uploadTestAssets(workflowId, Array.from(event.target.files ?? []));
+                              event.target.value = "";
+                            }}
+                          />
+                        </label>
+                      </div>
+                      {selectedOfType.length > 0 && (
+                        <div className="workflow-test-asset-list">
+                          {selectedOfType.map((assetId, index) => {
+                            const asset = assetsOfType.find((candidate) => candidate.id === assetId);
+                            return (
+                              <button
+                                key={assetId}
+                                type="button"
+                                title={`移除测试${config.noun}`}
+                                onClick={() => removeTestAsset(workflowId, assetId)}
+                              >
+                                {assetType === "image" ? (
+                                  <img
+                                    src={backendResourceUrl(asset?.url ?? `/api/assets/${assetId}`)}
+                                    alt={`测试参考${config.noun} ${index + 1}`}
+                                  />
+                                ) : (
+                                  <span className="workflow-test-file-preview">
+                                    {assetType === "video" ? <VideoIcon size={20} /> : <Music2Icon size={20} />}
+                                  </span>
+                                )}
+                                <span>{index + 1}</span>
+                                <X size={12} />
+                              </button>
+                            );
+                          })}
+                        </div>
+                      )}
+                    </section>
+                  );
+                })}
+
+                {rowErrors[setupItem.filename] && (
+                  <p className="workflow-row-error">{rowErrors[setupItem.filename]}</p>
+                )}
+
+                {testAssetUrl && (
+                  <div className="workflow-test-result">
+                    <CheckCircle2 size={15} />
+                    <span>{result?.testMessage || setupItem.testMessage || "测试通过"}</span>
+                    {["video_generation", "video_processing"].includes(result?.capability ?? setupItem.capability ?? "") ? (
+                      <video src={testAssetUrl} controls />
+                    ) : (result?.capability ?? setupItem.capability) === "audio_processing" ? (
+                      <audio src={testAssetUrl} controls />
+                    ) : (result?.capability ?? setupItem.capability) === "transcription" ? (
+                      <a href={testAssetUrl} target="_blank" rel="noreferrer">查看 / 下载字幕 JSON</a>
+                    ) : (
+                      <img src={testAssetUrl} alt="工作流测试结果" />
+                    )}
+                  </div>
+                )}
+              </div>
+
+              <footer className="workflow-test-dialog-footer">
+                <button type="button" className="secondary" onClick={() => setSetupWorkflowId(null)}>关闭</button>
+                <button
+                  className="test-button"
+                  type="button"
+                  disabled={testingId === workflowId}
+                  onClick={() => void runTest(setupItem)}
+                >
+                  {testingId === workflowId ? <LoaderCircle className="spin" size={15} /> : <FlaskConical size={15} />}
+                  {testingId === workflowId ? "正在运行测试…" : "运行测试"}
+                </button>
+              </footer>
+            </section>
+          </div>
+        );
+      })(), portalTarget)}
+
+      {portalTarget && editingItem && editingItem.workflowId && createPortal(
+        <div
+          className="workflow-config-backdrop workflow-dialog-theme"
+          onMouseDown={(event) => {
+            if (event.target === event.currentTarget) setEditingId(null);
+          }}
+        >
+          <WorkflowConfigurator
           item={editingItem}
           inputs={editingInputs}
           allInputs={inputCatalogs[editingItem.workflowId] ?? []}
@@ -1601,12 +1725,14 @@ export function WorkflowManager({ onModelsChanged }: WorkflowManagerProps) {
               bindingIndex,
             )
           }
-          onSave={() => void saveParameters(editingItem)}
-        />
+            onSave={() => void saveParameters(editingItem)}
+          />
+        </div>,
+        portalTarget,
       )}
 
       <footer className="workflow-footer">
-        已显示 {visibleItems.length} / {items.length} 个工作流。自定义输入、子图和
+        已显示 {visibleItems.length} / {catalogItems.length} 个工作流。自定义输入、子图和
         网络上传节点可能需要额外适配。
       </footer>
     </section>
@@ -1679,14 +1805,14 @@ function WorkflowTopologyMap({
     : 0;
   const inspectorTop = selectedPosition ? selectedPosition.top : 0;
   const width = Math.max(
-    720,
+    480,
     ...Array.from(layout.values(), (item) => item.left + item.width + 36),
     selectedPosition ? inspectorLeft + popoverWidth + 30 : 0,
   );
   const height = Math.max(
-    300,
+    190,
     ...Array.from(layout.values(), (item) => item.top + item.height + 34),
-    selectedPosition ? inspectorTop + 390 : 0,
+    selectedPosition ? inspectorTop + 320 : 0,
   );
 
   function selectNode(nodeId: string) {
@@ -1717,7 +1843,6 @@ function WorkflowTopologyMap({
         <span>
           <i className="link" /> 节点连线
         </span>
-        <span>可横向、纵向滚动</span>
       </div>
       <div className="workflow-map-viewport" ref={viewportRef}>
         <div className="workflow-map-canvas" style={{ width, height }}>
@@ -2000,54 +2125,27 @@ function WorkflowConfigurator({
   }
 
   return (
-    <section className="workflow-configurator" id="workflow-configurator">
+    <section className="workflow-configurator" id="workflow-configurator" role="dialog" aria-modal="true" aria-labelledby="workflow-config-title">
       <header className="workflow-configurator-head">
         <div>
-          <span className="eyebrow">ComfyUI 工作流表单配置</span>
-          <h3>{item.name}</h3>
-          <p>
-            下面就是保存的 ComfyUI 节点。找到想让用户填写或上传的控件，
-            点击“加到生成页”，它就会变成创作页上的一个输入项。
-          </p>
+          <h3 id="workflow-config-title">{item.name}</h3>
         </div>
         <button type="button" onClick={onClose} aria-label="关闭工作流配置">
           <X size={20} />
         </button>
       </header>
 
-      <div className="workflow-config-guide">
-        <div>
-          <strong>1</strong>
-          <span>在节点中找控件</span>
-        </div>
-        <ArrowRight size={16} />
-        <div>
-          <strong>2</strong>
-          <span>加到生成页并命名</span>
-        </div>
-        <ArrowRight size={16} />
-        <div>
-          <strong>3</strong>
-          <span>保存后测试工作流</span>
-        </div>
-      </div>
-
       <section className="workflow-node-browser">
         <div className="workflow-section-head">
           <div>
-            <span>步骤 1</span>
-            <h4>选择 ComfyUI 节点控件</h4>
-            <p>
-              节点 ID、节点名称和字段名与 ComfyUI 中一致。已连线表示该控件的值
-              当前来自其他节点，你也可以把它改成用户输入。
-            </p>
+            <h4>工作流节点</h4>
           </div>
           <label className="workflow-input-search">
             <Search size={16} />
             <input
               value={search}
               onChange={(event) => onChangeSearch(event.target.value)}
-              placeholder="搜索节点名称、节点 ID、字段名，例如 K采样器、seed"
+              placeholder="搜索节点、字段或 ID"
             />
           </label>
         </div>
@@ -2062,33 +2160,27 @@ function WorkflowConfigurator({
           onEnableInput={(input) => onAddInput(input)}
           onCloseInspector={() => setSelectedNodeId(null)}
         />
-        <p className="workflow-map-hint">
-          点击节点后，参数小卡片会出现在节点右侧。勾选“启用”即可加入生成页。
-        </p>
-        <div className="workflow-browser-meta">
-          当前筛选涉及 {activeNodeIds.size} 个节点、{scopedInputs.length} 个控件。
-        </div>
         <div className="workflow-input-views">
           <button
             type="button"
             className={inputView === "used" && !search ? "active" : ""}
             onClick={() => setInputView("used")}
           >
-            当前参数使用 {boundCatalogInputs.length}
+            已添加 {boundCatalogInputs.length}
           </button>
           <button
             type="button"
             className={inputView === "all" && !search ? "active" : ""}
             onClick={() => setInputView("all")}
           >
-            所有控件 {totalInputs}
+            全部 {totalInputs}
           </button>
           <button
             type="button"
             className={inputView === "assets" && !search ? "active" : ""}
             onClick={() => setInputView("assets")}
           >
-            素材控件 {inputs.filter((input) => input.type === "assets").length}
+            素材 {inputs.filter((input) => input.type === "assets").length}
           </button>
           <button
             type="button"
@@ -2103,11 +2195,7 @@ function WorkflowConfigurator({
       <section className="workflow-parameter-designer">
         <div className="workflow-section-head">
           <div>
-            <span>步骤 2</span>
-            <h4>设计生成页表单</h4>
-            <p>
-              只保留用户需要填写或上传的内容；内部连接和底层参数默认收起。
-            </p>
+            <h4>生成页参数</h4>
           </div>
           <div className="workflow-section-head-actions">
             <span className="workflow-input-count">
@@ -2165,7 +2253,6 @@ function WorkflowConfigurator({
           <aside className="workflow-form-preview">
             <div className="workflow-form-preview-head">
               <div>
-                <span>步骤 3</span>
                 <strong>创作页预览</strong>
               </div>
               <small>{parameters.length} 个字段</small>
@@ -2181,9 +2268,6 @@ function WorkflowConfigurator({
       </section>
 
       <footer className="workflow-configurator-actions">
-        <span>
-          保存后模型会回到未测试状态，需要再点一次“测试”确认工作流可以执行。
-        </span>
         <div>
           <button type="button" onClick={onClose}>
             关闭
@@ -2602,6 +2686,10 @@ function capabilityLabel(capability: string | null) {
   if (capability === "audio_processing") return "音频模型";
   if (capability === "transcription") return "语音转字幕";
   return "图片模型";
+}
+
+function requiresTestPrompt(capability: string | null) {
+  return capability === "image_generation" || capability === "video_generation";
 }
 
 function numberOrUndefined(value: string) {

@@ -318,12 +318,17 @@ def test_workflow_test_values_include_saved_dimension_defaults() -> None:
         test_message=None,
     )
 
-    values = _workflow_test_values(record, "test prompt")
+    values = _workflow_test_values(
+        record,
+        "test prompt",
+        {"resolution": 4, "aspect_ratio": "16:9"},
+    )
 
     assert values["prompt"] == "test prompt"
     assert values["width"] == 1344
     assert values["aspectRatio"] == "16:9"
-    assert values["resolution"] == 1
+    assert values["aspect_ratio"] == "16:9"
+    assert values["resolution"] == 4
 
 
 def test_interrupted_tasks_are_failed_on_service_restart(tmp_path) -> None:

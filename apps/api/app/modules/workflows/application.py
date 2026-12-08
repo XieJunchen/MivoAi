@@ -97,30 +97,75 @@ class WorkflowService:
             )
 
     async def discover(self) -> dict[str, object]:
+        records = self._repository.list()
+        records_by_source = {
+            record.source_filename: record for record in records
+        }
+        templates = self._templates.list() if self._templates else []
+        aliases = {
+            alias: template.source_filename
+            for template in templates
+            for alias in template.aliases
+        }
         try:
             filenames = await self._comfyui.list_workflows(self._base_url)
         except AppServerError as exc:
-            imported = self._repository.list()
             return {
                 "comfyuiUrl": self._base_url,
                 "available": False,
                 "error": str(exc),
                 "workflows": [
                     self._catalog_item(record, record.source_filename)
-                    for record in imported
+                    for record in self._unique_imported_records(records, aliases)
                 ],
             }
-        imported = {record.source_filename: record for record in self._repository.list()}
-        workflows = []
+        names = set(filenames)
+        grouped_names: dict[str, list[str]] = {}
         for filename in filenames:
-            record = imported.get(filename)
-            workflows.append(self._catalog_item(record, filename))
+            canonical = aliases.get(filename, filename)
+            grouped_names.setdefault(canonical, []).append(filename)
+
+        workflows = []
+        for canonical, group in grouped_names.items():
+            record = records_by_source.get(canonical)
+            if record is None:
+                record = next(
+                    (records_by_source[name] for name in group if name in records_by_source),
+                    None,
+                )
+            display_filename = (
+                canonical
+                if canonical in names or canonical in records_by_source
+                else group[0]
+            )
+            workflows.append(self._catalog_item(record, display_filename))
+
+        records_by_canonical: dict[str, ComfyWorkflowRecord] = {}
+        for record in records:
+            canonical = aliases.get(record.source_filename, record.source_filename)
+            current = records_by_canonical.get(canonical)
+            if current is None or record.source_filename == canonical:
+                records_by_canonical[canonical] = record
+        for canonical, record in records_by_canonical.items():
+            if canonical not in grouped_names:
+                workflows.append(self._catalog_item(record, record.source_filename))
         return {
             "comfyuiUrl": self._base_url,
             "available": True,
             "error": None,
             "workflows": workflows,
         }
+
+    @staticmethod
+    def _unique_imported_records(
+        records: list[ComfyWorkflowRecord], aliases: dict[str, str],
+    ) -> list[ComfyWorkflowRecord]:
+        unique: dict[str, ComfyWorkflowRecord] = {}
+        for record in records:
+            canonical = aliases.get(record.source_filename, record.source_filename)
+            if canonical not in unique or record.source_filename == canonical:
+                unique[canonical] = record
+        return list(unique.values())
 
     async def import_workflow(
         self,
@@ -150,6 +195,7 @@ class WorkflowService:
         workflow_id: str,
         prompt: str,
         asset_ids: list[str] | None = None,
+        parameters: dict[str, object] | None = None,
     ) -> dict[str, object]:
         record = self._require(workflow_id)
         normalized_asset_ids = asset_ids or []
@@ -166,7 +212,7 @@ class WorkflowService:
             asset_type = str(asset.get("type") or "file")
             uploaded_by_type.setdefault(asset_type, []).append(uploaded_name)
         if record.parameter_schema:
-            test_values = _workflow_test_values(record, prompt)
+            test_values = _workflow_test_values(record, prompt, parameters)
             asset_parameters = [
                 parameter
                 for parameter in record.parameter_schema
@@ -397,6 +443,7 @@ def _compatible_graphs(
 def _workflow_test_values(
     record: ComfyWorkflowRecord,
     prompt: str,
+    overrides: dict[str, object] | None = None,
 ) -> dict[str, object]:
     """Use saved workflow defaults so testing does not fail on derived controls."""
 
@@ -434,4 +481,5 @@ def _workflow_test_values(
         values[key] = default
         values[semantic_key] = default
     values["prompt"] = prompt
+    values.update(overrides or {})
     return values

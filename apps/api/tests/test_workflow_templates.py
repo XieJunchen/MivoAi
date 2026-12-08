@@ -1,3 +1,4 @@
+import asyncio
 import json
 from copy import deepcopy
 from dataclasses import replace
@@ -12,6 +13,7 @@ from app.adapters.persistence.sqlite.workflows import ComfyWorkflowRepository
 from app.adapters.workflows.templates import FileWorkflowTemplateSource
 from app.main import create_app
 from app.modules.providers import ProviderService
+from app.modules.workflows.application import WorkflowService
 from app.modules.workflows.converter import apply_parameter_schema
 from app.modules.workflows.domain import workflow_fingerprint
 from app.shared.secrets import SecretBox
@@ -192,6 +194,91 @@ def test_template_source_installs_portable_workflow_once(tmp_path) -> None:
     assert model["enabled"] == 0
     assert model["integration_status"] == "testing"
     assert json.loads(stored["parameter_schema_json"])[0]["key"] == "prompt"
+    database.close()
+
+
+def test_discovery_merges_legacy_standard_filenames_into_canonical_rows(tmp_path):
+    database = Database(tmp_path / "workflow-discovery-dedupe.db")
+    repository = ComfyWorkflowRepository(database)
+    template_dir = (
+        Path(__file__).resolve().parents[1]
+        / "app/modules/workflows/builtin_templates"
+    )
+    templates = FileWorkflowTemplateSource(template_dir)
+    for template in templates.list():
+        if template.slug in {"minimax_h3_image_t2i", "minimax_h3_video_flf2v"}:
+            repository.install_template(template)
+
+    class FakeComfyCatalog:
+        async def list_workflows(self, base_url):
+            return [
+                "MiniMax文生图.json",
+                "mivo_std_minimax_h3_image_t2i.json",
+                "MiniMax首尾帧视频生成.json",
+                "MiniMax首尾帧视频.json",
+                "mivo_std_minimax_h3_video_flf2v.json",
+                "custom_video.json",
+            ]
+
+    service = WorkflowService(
+        repository,
+        FakeComfyCatalog(),
+        None,
+        templates=templates,
+    )
+    catalog = asyncio.run(service.discover())
+    workflows = catalog["workflows"]
+    filenames = [item["filename"] for item in workflows]
+
+    assert filenames.count("MiniMax文生图.json") == 1
+    assert filenames.count("MiniMax首尾帧视频生成.json") == 1
+    assert "mivo_std_minimax_h3_image_t2i.json" not in filenames
+    assert "MiniMax首尾帧视频.json" not in filenames
+    assert "mivo_std_minimax_h3_video_flf2v.json" not in filenames
+    assert "custom_video.json" in filenames
+    assert all(
+        item["imported"]
+        for item in workflows
+        if item["filename"] in {
+            "MiniMax文生图.json",
+            "MiniMax首尾帧视频生成.json",
+        }
+    )
+    database.close()
+
+
+def test_discovery_deduplicates_imported_alias_records_when_comfyui_is_offline(
+    tmp_path,
+):
+    database = Database(tmp_path / "workflow-offline-dedupe.db")
+    repository = ComfyWorkflowRepository(database)
+    templates = FileWorkflowTemplateSource(
+        Path(__file__).resolve().parents[1]
+        / "app/modules/workflows/builtin_templates"
+    )
+    for template in templates.list():
+        if template.slug in {"minimax_h3_image_t2i", "minimax_h3_video_flf2v"}:
+            repository.install_template(template)
+
+    class OfflineComfyCatalog:
+        async def list_workflows(self, base_url):
+            from app.shared.errors import AppServerError
+
+            raise AppServerError("ComfyUI 不可用")
+
+    service = WorkflowService(
+        repository,
+        OfflineComfyCatalog(),
+        None,
+        templates=templates,
+    )
+    catalog = asyncio.run(service.discover())
+    filenames = [item["filename"] for item in catalog["workflows"]]
+
+    assert len(filenames) == len(set(filenames))
+    assert "MiniMax文生图.json" in filenames
+    assert "MiniMax首尾帧视频生成.json" in filenames
+    assert len(filenames) == 2
     database.close()
 
 

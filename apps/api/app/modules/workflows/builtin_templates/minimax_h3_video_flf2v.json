@@ -5,6 +5,10 @@
   "name": "MiniMax H3 首尾帧视频",
   "capability": "video_generation",
   "defaultFor": null,
+  "aliases": [
+    "MiniMax首尾帧视频.json",
+    "mivo_std_minimax_h3_video_flf2v.json"
+  ],
   "sourceFingerprint": "3baaf8055f67d84d4c22d7296498dc44d8a5d52e4fcccb189f14426d1e2a9933",
   "workflow": {
     "apiGraph": {

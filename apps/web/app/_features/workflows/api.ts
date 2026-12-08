@@ -34,12 +34,13 @@ export async function testWorkflow(
   workflowId: string,
   prompt: string,
   assetIds: string[] = [],
+  parameters: Record<string, unknown> = {},
 ) {
   return requireJson<ImportedWorkflow>(
     await apiFetch(`/api/comfy/workflows/${workflowId}/test`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ prompt, assetIds }),
+      body: JSON.stringify({ prompt, assetIds, parameters }),
     }),
   );
 }

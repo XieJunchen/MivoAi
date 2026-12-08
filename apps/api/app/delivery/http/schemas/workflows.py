@@ -29,6 +29,7 @@ class WorkflowTestRequest(BaseModel):
         max_length=4000,
     )
     asset_ids: list[str] = Field(default_factory=list, alias="assetIds")
+    parameters: dict[str, object] = Field(default_factory=dict)
 
     model_config = {"populate_by_name": True}
 

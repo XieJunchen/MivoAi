@@ -45,6 +45,7 @@ def _template(path: Path, payload: object) -> WorkflowTemplate:
     if default_for not in (None, *DEFAULT_KINDS):
         raise ValueError(f"未知默认类型：{default_for}")
     workflow = _required_dict(payload, "workflow")
+    aliases = payload.get("aliases")
     return WorkflowTemplate(
         slug=_required_text(payload, "slug"),
         version=int(payload.get("version") or 1),
@@ -59,6 +60,11 @@ def _template(path: Path, payload: object) -> WorkflowTemplate:
         topology=_optional_dict(workflow.get("topology")),
         output_node_id=_required_text(workflow, "outputNodeId"),
         replaces_fingerprints=tuple(payload.get("replacesFingerprints") or ()),
+        aliases=tuple(
+            alias.strip()
+            for alias in (aliases if isinstance(aliases, list) else [])
+            if isinstance(alias, str) and alias.strip()
+        ),
     )
 
 

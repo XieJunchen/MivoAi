@@ -28,7 +28,10 @@ def create_workflow_router(service: WorkflowService) -> APIRouter:
     @router.post("/workflows/{workflow_id}/test")
     async def test_workflow(workflow_id: str, payload: WorkflowTestRequest):
         return await service.test_workflow(
-            workflow_id, payload.prompt, payload.asset_ids
+            workflow_id,
+            payload.prompt,
+            payload.asset_ids,
+            payload.parameters,
         )
 
     @router.get("/workflows/{workflow_id}/inputs")

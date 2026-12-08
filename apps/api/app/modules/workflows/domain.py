@@ -87,6 +87,7 @@ class WorkflowTemplate:
     topology: dict[str, Any]
     output_node_id: str
     replaces_fingerprints: tuple[str, ...] = ()
+    aliases: tuple[str, ...] = ()
 
 
 def workflow_fingerprint(definition: dict[str, Any]) -> str:
