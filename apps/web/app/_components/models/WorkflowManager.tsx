@@ -1,5 +1,7 @@
 "use client";
 
+import "../../mivoDesign.css";
+
 import {
   CheckCircle2,
   FileText as FileReferenceIcon,
@@ -42,6 +44,7 @@ import type {
   WorkflowTopology,
 } from "../../_features/workflows/types";
 import { backendResourceUrl } from "../../../shared/ui/backend-resource";
+import { MivoSelect } from "../ui/MivoSelect";
 
 type WorkflowManagerProps = {
   onModelsChanged: () => Promise<void> | void;
@@ -1024,27 +1027,28 @@ export function WorkflowManager({ onModelsChanged }: WorkflowManagerProps) {
                     aria-label={`${item.filename} 模型名称`}
                   />
 
-                  <select
+                  <MivoSelect
+                    className="workflow-capability-select"
                     value={draft.capability}
-                    onChange={(event) =>
+                    ariaLabel={`${item.filename} 能力`}
+                    options={[
+                      { value: "image_generation", label: "图片模型" },
+                      { value: "image_processing", label: "图片处理工具" },
+                      { value: "video_generation", label: "视频模型" },
+                      { value: "video_processing", label: "视频处理模型" },
+                      { value: "audio_processing", label: "音频模型" },
+                      { value: "transcription", label: "语音转字幕模型" },
+                    ]}
+                    onChange={(value) =>
                       setDrafts((current) => ({
                         ...current,
                         [item.filename]: {
                           ...draft,
-                          capability: event.target
-                            .value as Draft["capability"],
+                          capability: value as Draft["capability"],
                         },
                       }))
                     }
-                    aria-label={`${item.filename} 能力`}
-                  >
-                    <option value="image_generation">图片模型</option>
-                    <option value="image_processing">图片处理工具</option>
-                    <option value="video_generation">视频模型</option>
-                    <option value="video_processing">视频处理模型</option>
-                    <option value="audio_processing">音频模型</option>
-                    <option value="transcription">语音转字幕模型</option>
-                  </select>
+                  />
                 </>
               )}
 
@@ -1217,53 +1221,53 @@ export function WorkflowManager({ onModelsChanged }: WorkflowManagerProps) {
                           </label>
                           <label>
                             <span>类型</span>
-                            <select
+                            <MivoSelect
+                              ariaLabel="类型"
                               value={parameter.type}
-                              onChange={(event) =>
+                              options={[
+                                { value: "string", label: "文本" },
+                                { value: "integer", label: "整数" },
+                                { value: "number", label: "小数" },
+                                { value: "boolean", label: "开关" },
+                                { value: "assets", label: "素材引用" },
+                              ]}
+                              onChange={(value) =>
                                 updateParameterDraft(
                                   item.workflowId!,
                                   index,
                                   (draft) => {
-                                    draft.type = event.target.value as WorkflowParameter["type"];
+                                    draft.type = value as WorkflowParameter["type"];
                                     if (draft.type === "assets") {
-                                      draft.assetType =
-                                        draft.assetType ?? "image";
+                                      draft.assetType = draft.assetType ?? "image";
                                       reindexAssetBindings(draft);
                                     }
                                   },
                                 )
                               }
-                            >
-                              <option value="string">文本</option>
-                              <option value="integer">整数</option>
-                              <option value="number">小数</option>
-                              <option value="boolean">开关</option>
-                              <option value="assets">素材引用</option>
-                            </select>
+                            />
                           </label>
                           {parameter.type === "assets" && (
                             <label>
                               <span>素材引用类型</span>
-                              <select
+                              <MivoSelect
+                                ariaLabel="素材引用类型"
                                 value={parameter.assetType ?? "image"}
-                                onChange={(event) =>
+                                options={[
+                                  { value: "image", label: "图片参考" },
+                                  { value: "video", label: "视频参考" },
+                                  { value: "audio", label: "音频 / 语音参考" },
+                                  { value: "file", label: "其他文件参考" },
+                                ]}
+                                onChange={(value) =>
                                   updateParameterDraft(
                                     item.workflowId!,
                                     index,
                                     (draft) => {
-                                      draft.assetType = event.target
-                                        .value as NonNullable<
-                                        WorkflowParameter["assetType"]
-                                      >;
+                                      draft.assetType = value as NonNullable<WorkflowParameter["assetType"]>;
                                     },
                                   )
                                 }
-                              >
-                                <option value="image">图片参考</option>
-                                <option value="video">视频参考</option>
-                                <option value="audio">音频 / 语音参考</option>
-                                <option value="file">其他文件参考</option>
-                              </select>
+                              />
                             </label>
                           )}
                           <label>
@@ -1363,29 +1367,17 @@ export function WorkflowManager({ onModelsChanged }: WorkflowManagerProps) {
                                 className="workflow-binding-row"
                                 key={`${binding.nodeId}:${binding.field}:${bindingIndex}`}
                               >
-                                <select
+                                <MivoSelect
+                                  ariaLabel="绑定节点控件"
                                   value={`${binding.nodeId}:${binding.field}`}
-                                  onChange={(event) =>
-                                    selectParameterBinding(
-                                      item,
-                                      index,
-                                      bindingIndex,
-                                      event.target.value,
-                                    )
+                                  options={(inputCatalogs[item.workflowId!] ?? []).map((input) => ({
+                                    value: input.id,
+                                    label: `${input.label} · ${input.type}${input.assetType ? ` · ${input.assetType}` : ""}${input.linked ? " · 已连线" : ""}`,
+                                  }))}
+                                  onChange={(value) =>
+                                    selectParameterBinding(item, index, bindingIndex, value)
                                   }
-                                >
-                                  {(inputCatalogs[item.workflowId!] ?? []).map(
-                                    (input) => (
-                                      <option key={input.id} value={input.id}>
-                                        {input.label} · {input.type}
-                                        {input.assetType
-                                          ? ` · ${input.assetType}`
-                                          : ""}
-                                        {input.linked ? " · 已连线" : ""}
-                                      </option>
-                                    ),
-                                  )}
-                                </select>
+                                />
                                 <button
                                   type="button"
                                   title="移除绑定"
@@ -1517,18 +1509,22 @@ export function WorkflowManager({ onModelsChanged }: WorkflowManagerProps) {
                           <label className="workflow-test-parameter" key={parameter.key}>
                             <span>{parameter.label}</span>
                             {parameter.options?.length ? (
-                              <select value={value} onChange={(event) => updateValue(event.target.value)}>
-                                {parameter.options.map((option) => (
-                                  <option key={String(option)} value={String(option)}>
-                                    {String(option)}
-                                  </option>
-                                ))}
-                              </select>
+                              <MivoSelect
+                                ariaLabel={parameter.label}
+                                value={value}
+                                options={parameter.options.map((option) => ({ value: String(option), label: String(option) }))}
+                                onChange={updateValue}
+                              />
                             ) : parameter.type === "boolean" ? (
-                              <select value={value || "false"} onChange={(event) => updateValue(event.target.value)}>
-                                <option value="true">开启</option>
-                                <option value="false">关闭</option>
-                              </select>
+                              <MivoSelect
+                                ariaLabel={parameter.label}
+                                value={value || "false"}
+                                options={[
+                                  { value: "true", label: "开启" },
+                                  { value: "false", label: "关闭" },
+                                ]}
+                                onChange={updateValue}
+                              />
                             ) : (
                               <input
                                 type={parameter.type === "integer" || parameter.type === "number" ? "number" : "text"}
@@ -1568,18 +1564,15 @@ export function WorkflowManager({ onModelsChanged }: WorkflowManagerProps) {
                         </small>
                       </div>
                       <div className="workflow-test-asset-controls">
-                        <select
+                        <MivoSelect
                           value=""
-                          aria-label={`添加${config.noun}`}
-                          onChange={(event) => addTestAsset(workflowId, event.target.value)}
-                        >
-                          <option value="">从素材库选择{config.noun}</option>
-                          {assetsOfType
+                          ariaLabel={`添加${config.noun}`}
+                          placeholder={`从素材库选择${config.noun}`}
+                          options={assetsOfType
                             .filter((asset) => !selectedTestAssets.includes(asset.id))
-                            .map((asset) => (
-                              <option key={asset.id} value={asset.id}>{assetName(asset)}</option>
-                            ))}
-                        </select>
+                            .map((asset) => ({ value: asset.id, label: assetName(asset) }))}
+                          onChange={(value) => addTestAsset(workflowId, value)}
+                        />
                         <label className="workflow-test-upload">
                           {uploadingTestAssets ? <LoaderCircle className="spin" size={14} /> : <Plus size={14} />}
                           上传{config.noun}
@@ -2379,28 +2372,30 @@ function WorkflowParameterCard({
         <div className="workflow-parameter-fields">
           <label>
             <span>上层语义</span>
-            <select
+            <MivoSelect
+              ariaLabel="上层语义"
               value={parameter.semanticKey ?? inferSemanticRole(parameter)}
-              onChange={(event) =>
+              options={[
+                { value: parameter.key, label: `自定义（${parameter.key}）` },
+                { value: "prompt", label: "提示词" },
+                { value: "negativePrompt", label: "反向提示词" },
+                { value: "aspectRatio", label: "画面比例" },
+                { value: "resolution", label: "分辨率 1K / 2K / 4K" },
+                { value: "width", label: "宽度" },
+                { value: "height", label: "高度" },
+                { value: "seed", label: "随机种子" },
+                { value: "count", label: "生成数量" },
+                { value: "duration", label: "时长" },
+                { value: "length", label: "帧数" },
+                { value: "fps", label: "帧率" },
+                { value: "quality", label: "质量" },
+              ]}
+              onChange={(value) =>
                 onChange((draft) => {
-                  draft.semanticKey = event.target.value;
+                  draft.semanticKey = value;
                 })
               }
-            >
-              <option value={parameter.key}>自定义（{parameter.key}）</option>
-              <option value="prompt">提示词</option>
-              <option value="negativePrompt">反向提示词</option>
-              <option value="aspectRatio">画面比例</option>
-              <option value="resolution">分辨率 1K / 2K / 4K</option>
-              <option value="width">宽度</option>
-              <option value="height">高度</option>
-              <option value="seed">随机种子</option>
-              <option value="count">生成数量</option>
-              <option value="duration">时长</option>
-              <option value="length">帧数</option>
-              <option value="fps">帧率</option>
-              <option value="quality">质量</option>
-            </select>
+            />
           </label>
           <label>
             <span>参数 key</span>
@@ -2415,43 +2410,45 @@ function WorkflowParameterCard({
           </label>
           <label>
             <span>输入类型</span>
-            <select
+            <MivoSelect
+              ariaLabel="输入类型"
               value={parameter.type}
-              onChange={(event) =>
+              options={[
+                { value: "string", label: "文本" },
+                { value: "integer", label: "整数" },
+                { value: "number", label: "小数" },
+                { value: "boolean", label: "开关" },
+                { value: "assets", label: "素材引用" },
+              ]}
+              onChange={(value) =>
                 onChange((draft) => {
-                  draft.type = event.target.value as WorkflowParameter["type"];
+                  draft.type = value as WorkflowParameter["type"];
                   if (draft.type === "assets") {
                     draft.assetType = draft.assetType ?? "image";
                     reindexAssetBindings(draft);
                   }
                 })
               }
-            >
-              <option value="string">文本</option>
-              <option value="integer">整数</option>
-              <option value="number">小数</option>
-              <option value="boolean">开关</option>
-              <option value="assets">素材引用</option>
-            </select>
+            />
           </label>
           {parameter.type === "assets" && (
             <label>
               <span>素材类型</span>
-              <select
+              <MivoSelect
+                ariaLabel="素材类型"
                 value={parameter.assetType ?? "image"}
-                onChange={(event) =>
+                options={[
+                  { value: "image", label: "图片参考" },
+                  { value: "video", label: "视频参考" },
+                  { value: "audio", label: "音频 / 语音参考" },
+                  { value: "file", label: "文件参考" },
+                ]}
+                onChange={(value) =>
                   onChange((draft) => {
-                    draft.assetType = event.target.value as NonNullable<
-                      WorkflowParameter["assetType"]
-                    >;
+                    draft.assetType = value as NonNullable<WorkflowParameter["assetType"]>;
                   })
                 }
-              >
-                <option value="image">图片参考</option>
-                <option value="video">视频参考</option>
-                <option value="audio">音频 / 语音参考</option>
-                <option value="file">文件参考</option>
-              </select>
+              />
             </label>
           )}
           {(parameter.type === "integer" ||
@@ -2498,19 +2495,15 @@ function WorkflowParameterCard({
               className="workflow-binding-row"
               key={`${binding.nodeId}:${binding.field}:${bindingIndex}`}
             >
-              <select
+              <MivoSelect
+                ariaLabel="绑定节点控件"
                 value={`${binding.nodeId}:${binding.field}`}
-                onChange={(event) =>
-                  onSelectBinding(bindingIndex, event.target.value)
-                }
-              >
-                {inputs.map((input) => (
-                  <option key={input.id} value={input.id}>
-                    {input.label} · {input.type}
-                    {input.linked ? " · 当前已连线" : ""}
-                  </option>
-                ))}
-              </select>
+                options={inputs.map((input) => ({
+                  value: input.id,
+                  label: `${input.label} · ${input.type}${input.linked ? " · 当前已连线" : ""}`,
+                }))}
+                onChange={(value) => onSelectBinding(bindingIndex, value)}
+              />
               <button
                 type="button"
                 title="移除绑定"

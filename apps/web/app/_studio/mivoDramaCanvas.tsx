@@ -54,6 +54,17 @@ import { loadModelCatalog } from "../_features/models/api";
 import type { Model } from "../_features/models/types";
 import { loadAssets, uploadAssets } from "../_features/assets/api";
 import type { LibraryAsset } from "../_features/assets/types";
+import {
+  collectPromptReferences,
+  missingPromptReferences,
+  referenceAssetGroups,
+  resolvePromptDocument,
+  serializePrompt,
+  type PromptPart,
+  type PromptReference,
+} from "../_features/drama/promptReferences";
+import { PromptEditor, ReferenceButton, type PromptEditorHandle } from "./mivoPromptEditor";
+import { MivoSelect } from "../_components/ui/MivoSelect";
 import { useMivoTheme } from "./mivoTheme";
 import { createMediaTask, pollMediaTask } from "../_features/media/api";
 import {
@@ -138,8 +149,193 @@ function semanticParameter(model: Model | undefined, semantic: string) {
   });
 }
 
-function parameterOptions(parameter: ModelParameter | undefined, fallback: unknown[]) {
-  return parameter?.options?.length ? parameter.options : fallback;
+function parameterIdentity(parameter: ModelParameter) {
+  return (parameter.semanticKey ?? parameter.key).toLowerCase();
+}
+
+function workflowGenerationParameters(model: Model | undefined) {
+  return (model?.parameters ?? []).filter((parameter) => {
+    if (parameter.type === "assets") return false;
+    const identity = parameterIdentity(parameter);
+    return identity !== "prompt" && parameter.key.toLowerCase() !== "prompt";
+  });
+}
+
+function parameterUnit(parameter: ModelParameter) {
+  const identity = parameterIdentity(parameter);
+  const label = parameter.label.toLowerCase();
+  if (identity.includes("duration") || label.includes("时长")) return "秒";
+  if (identity === "fps" || label.includes("帧率")) return "fps";
+  if (identity === "width" || identity === "height" || label.includes("宽度") || label.includes("高度")) return "px";
+  if (identity === "count" || label.includes("数量")) return "张";
+  return "";
+}
+
+function formatParameterValue(parameter: ModelParameter, value: unknown) {
+  if (value === null || value === undefined || value === "") return "";
+  const unit = parameterUnit(parameter);
+  return `${String(value)}${unit ? ` ${unit}` : ""}`;
+}
+
+function RatioIcon({ value }: { value: string }) {
+  const match = /^(\d+(?:\.\d+)?):(\d+(?:\.\d+)?)$/.exec(value);
+  if (!match) return null;
+  const width = Number(match[1]);
+  const height = Number(match[2]);
+  const scale = 14 / Math.max(width, height);
+  return <i className="drama-parameter-ratio-icon" style={{ width: width * scale, height: height * scale }} />;
+}
+
+function WorkflowParameterControl({
+  parameter,
+  value,
+  disabled,
+  compact = false,
+  onChange,
+  onCommit,
+}: {
+  parameter: ModelParameter;
+  value: unknown;
+  disabled: boolean;
+  compact?: boolean;
+  onChange: (value: unknown, commit: boolean) => void;
+  onCommit: (value: unknown) => void;
+}) {
+  const current = value ?? parameter.default;
+  const optionEntries = (parameter.options ?? []).map((option) => ({
+    raw: option,
+    value: String(option),
+    label: formatParameterValue(parameter, option) || String(option),
+  }));
+  const numericChoices = parameter.type === "integer" && parameter.min !== undefined && parameter.max !== undefined
+    && parameter.max >= parameter.min && parameter.max - parameter.min <= 8
+    ? Array.from({ length: parameter.max - parameter.min + 1 }, (_, index) => parameter.min! + index)
+    : [];
+
+  if (parameter.derived) {
+    return (
+      <div className="drama-workflow-parameter-derived">
+        <output>自动</output>
+        <small>{parameterUnit(parameter) || "工作流计算"}</small>
+      </div>
+    );
+  }
+
+  if (optionEntries.length && optionEntries.length <= 8 && optionEntries.every((option) => option.label.length <= 12)) {
+    return (
+      <div className={`drama-workflow-parameter-segmented${compact ? " is-compact" : ""}`} role="group" aria-label={parameter.label}>
+        {optionEntries.map((option) => (
+          <button
+            key={option.value}
+            type="button"
+            aria-pressed={String(current ?? "") === option.value}
+            disabled={disabled}
+            onClick={() => onChange(option.raw, true)}
+          >
+            <RatioIcon value={option.value} />
+            <span>{option.label}</span>
+          </button>
+        ))}
+      </div>
+    );
+  }
+
+  if (optionEntries.length) {
+    return (
+      <MivoSelect
+        menuClassName="drama-canvas-select-menu"
+        className={compact ? "is-compact" : ""}
+        ariaLabel={parameter.label}
+        value={String(current ?? "")}
+        options={optionEntries.map((option) => ({ value: option.value, label: option.label }))}
+        disabled={disabled}
+        onChange={(next) => onChange(optionEntries.find((option) => option.value === next)?.raw ?? next, true)}
+      />
+    );
+  }
+
+  if (parameter.type === "boolean") {
+    return (
+      <div className={`drama-workflow-parameter-segmented is-boolean${compact ? " is-compact" : ""}`} role="group" aria-label={parameter.label}>
+        {[{ value: true, label: "开启" }, { value: false, label: "关闭" }].map((option) => (
+          <button
+            key={String(option.value)}
+            type="button"
+            aria-pressed={Boolean(current) === option.value}
+            disabled={disabled}
+            onClick={() => onChange(option.value, true)}
+          >
+            <span>{option.label}</span>
+          </button>
+        ))}
+      </div>
+    );
+  }
+
+  if (numericChoices.length) {
+    return (
+      <div className={`drama-workflow-parameter-segmented is-numeric${compact ? " is-compact" : ""}`} role="group" aria-label={parameter.label}>
+        {numericChoices.map((option) => (
+          <button
+            key={option}
+            type="button"
+            aria-pressed={Number(current) === option}
+            disabled={disabled}
+            onClick={() => onChange(option, true)}
+          >
+            <span>{formatParameterValue(parameter, option)}</span>
+          </button>
+        ))}
+      </div>
+    );
+  }
+
+  if (parameter.type === "integer" || parameter.type === "number") {
+    const numeric = Number(current ?? 0);
+    const step = parameter.type === "integer" ? 1 : 0.1;
+    const clamp = (next: number) => Math.min(parameter.max ?? Number.POSITIVE_INFINITY, Math.max(parameter.min ?? Number.NEGATIVE_INFINITY, next));
+    return (
+      <div className={`drama-workflow-parameter-stepper${compact ? " is-compact" : ""}`}>
+        <button type="button" aria-label={`减小${parameter.label}`} disabled={disabled || numeric <= (parameter.min ?? Number.NEGATIVE_INFINITY)} onClick={() => onChange(clamp(numeric - step), true)}>-</button>
+        <input
+          aria-label={parameter.label}
+          type="number"
+          min={parameter.min}
+          max={parameter.max}
+          step={step}
+          value={Number.isFinite(numeric) ? numeric : ""}
+          disabled={disabled}
+          onChange={(event) => onChange(event.target.value === "" ? parameter.default ?? 0 : Number(event.target.value), false)}
+          onBlur={() => onCommit(current)}
+        />
+        <button type="button" aria-label={`增大${parameter.label}`} disabled={disabled || numeric >= (parameter.max ?? Number.POSITIVE_INFINITY)} onClick={() => onChange(clamp(numeric + step), true)}>+</button>
+        {parameterUnit(parameter) && <span>{parameterUnit(parameter)}</span>}
+      </div>
+    );
+  }
+
+  if (!compact && (parameterIdentity(parameter) === "negativeprompt" || parameter.label.includes("提示词"))) {
+    return (
+      <textarea
+        aria-label={parameter.label}
+        rows={3}
+        value={String(current ?? "")}
+        disabled={disabled}
+        onChange={(event) => onChange(event.target.value, false)}
+        onBlur={() => onCommit(current)}
+      />
+    );
+  }
+
+  return (
+    <input
+      aria-label={parameter.label}
+      value={String(current ?? "")}
+      disabled={disabled}
+      onChange={(event) => onChange(event.target.value, false)}
+      onBlur={() => onCommit(current)}
+    />
+  );
 }
 
 function semanticParameterValue(
@@ -207,7 +403,7 @@ const FlowCard = memo(function FlowCard({ data }: NodeProps<GraphNode>) {
   const hasTextContent = modality === "text" && Boolean(displayText.trim());
   const hasDisplayContent = Boolean(media) || hasTextContent;
   return (
-    <article className={`drama-graph-node ${kind ? `is-${kind}` : ""}`}>
+    <article className={`drama-graph-node ${kind ? `is-${kind}` : ""} ${modality ? `is-${modality}` : ""}`}>
       <header className="drama-graph-node-title">
         {kind === "generation" ? <WandSparkles size={15} /> : kind === "operation" ? <AudioLines size={15} /> : modality === "video" ? <Video size={15} /> : <Icon size={15} />}
         <strong>{data.title}</strong>
@@ -950,11 +1146,17 @@ function DramaGraph({
     });
   }
 
-  function updateNodeData(data: CanvasNodeData) {
+  function updateNodeData(data: CanvasNodeData, removedReference?: PromptReference) {
     if (locked || !selectedNode) return;
     const next = { ...selectedNode, data };
+    const removedEdgeIds = new Set(removedReference
+      ? connectedAssets(selectedNode.id, removedReference.modality)
+        .filter((item) => item.assetId === removedReference.assetId)
+        .map((item) => item.edgeId)
+      : []);
     onCommit({
       nodes: snapshot.nodes.map((node) => (node.id === next.id ? next : node)),
+      ...(removedReference ? { edges: snapshot.edges.filter((edge) => !removedEdgeIds.has(edge.id)) } : {}),
     });
   }
 
@@ -1018,21 +1220,26 @@ function DramaGraph({
     }
   }
 
-  function connectedAssetIds(nodeId: string, modality: CanvasModality) {
+  function connectedAssets(nodeId: string, modality: CanvasModality) {
     return snapshot.edges
       .filter((edge) => edge.target === nodeId)
-      .map((edge) => snapshot.nodes.find((node) => node.id === edge.source))
-      .flatMap((node) => {
+      .flatMap((edge) => {
+        const node = snapshot.nodes.find((node) => node.id === edge.source);
         const data = node?.data as CanvasNodeData | undefined;
         if (!(data?.outputModalities ?? (data?.modality ? [data.modality] : [])).includes(modality)) return [];
-        return data?.resultAssetIds?.length
+        const assetIds = data?.resultAssetIds?.length
           ? data.kind === "generation"
             ? [data.selectedResultAssetId && data.resultAssetIds.includes(data.selectedResultAssetId)
               ? data.selectedResultAssetId
               : data.resultAssetIds[0]]
             : data.resultAssetIds
           : data?.assetId ? [data.assetId] : [];
+        return assetIds.map((assetId) => ({ assetId, edgeId: edge.id }));
       });
+  }
+
+  function connectedAssetIds(nodeId: string, modality: CanvasModality) {
+    return connectedAssets(nodeId, modality).map((item) => item.assetId);
   }
 
   function updateNote(title: string, description: string) {
@@ -1267,7 +1474,7 @@ function DramaGraph({
             variant={BackgroundVariant.Dots}
             gap={18}
             size={1}
-            color={theme === "light" ? "#cbd5e1" : "#37393d"}
+            color={theme === "light" ? "#c9cbc6" : "#3a3c40"}
           />
           {openPanel && (
             <Panel position="top-left" className="drama-graph-panel">
@@ -1688,7 +1895,7 @@ function CanvasNodeEditor({
   models: Model[];
   locked: boolean;
   connectedAssetIds: (nodeId: string, modality: CanvasModality) => string[];
-  onSave: (data: CanvasNodeData) => void;
+  onSave: (data: CanvasNodeData, removedReference?: PromptReference) => void;
   onContext: () => void;
   onPickFromCanvas: () => void;
 }) {
@@ -1705,7 +1912,56 @@ function CanvasNodeEditor({
   const [assetFilter, setAssetFilter] = useState<CanvasModality | "all">("all");
   const [selectedAssetIds, setSelectedAssetIds] = useState<string[]>([]);
   const [promptExpanded, setPromptExpanded] = useState(false);
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [settingsPosition, setSettingsPosition] = useState<{ left: number; top: number } | null>(null);
+  const promptEditorRef = useRef<PromptEditorHandle>(null);
+  const settingsTriggerRef = useRef<HTMLButtonElement>(null);
+  const settingsPopoverRef = useRef<HTMLDivElement>(null);
   useEffect(() => setDraft(data), [data]);
+  useEffect(() => {
+    if (!settingsOpen) return;
+
+    function updatePosition() {
+      const trigger = settingsTriggerRef.current;
+      if (!trigger) return;
+      const rect = trigger.getBoundingClientRect();
+      const width = Math.min(340, window.innerWidth - 24);
+      const popoverHeight = settingsPopoverRef.current?.offsetHeight ?? 250;
+      const left = Math.min(Math.max(rect.right - width, 12), window.innerWidth - width - 12);
+      const below = rect.bottom + 8;
+      const top = below + popoverHeight > window.innerHeight - 12
+        ? Math.max(12, rect.top - popoverHeight - 8)
+        : below;
+      setSettingsPosition((current) => current && current.left === left && current.top === top ? current : { left, top });
+    }
+
+    function closeOnOutside(event: PointerEvent) {
+      const target = event.target;
+      if (!(target instanceof globalThis.Node)) return;
+      if (settingsTriggerRef.current?.contains(target) || settingsPopoverRef.current?.contains(target)) return;
+      if (target instanceof Element && target.closest(".mv-select-menu")) return;
+      setSettingsOpen(false);
+    }
+
+    function closeOnEscape(event: globalThis.KeyboardEvent) {
+      if (event.key !== "Escape" || document.querySelector(".mv-select-menu")) return;
+      event.preventDefault();
+      event.stopPropagation();
+      setSettingsOpen(false);
+    }
+
+    updatePosition();
+    document.addEventListener("pointerdown", closeOnOutside);
+    document.addEventListener("keydown", closeOnEscape);
+    window.addEventListener("resize", updatePosition);
+    window.addEventListener("scroll", updatePosition, true);
+    return () => {
+      document.removeEventListener("pointerdown", closeOnOutside);
+      document.removeEventListener("keydown", closeOnEscape);
+      window.removeEventListener("resize", updatePosition);
+      window.removeEventListener("scroll", updatePosition, true);
+    };
+  }, [settingsOpen, settingsPosition]);
   const modality = draft.modality ?? "image";
   const taskInProgress = ["queued", "running"].includes(String(draft.status));
   const canResumeTask = taskInProgress && typeof draft.taskId === "string";
@@ -1726,6 +1982,18 @@ function CanvasNodeEditor({
   const durationParameter: ModelParameter | undefined = semanticParameter(model, "duration") ?? (modality === "video" && model
     ? { key: "durationSeconds", label: "时长", type: "number" as const, required: false, min: 0.1 }
     : undefined);
+  const generationParameters = workflowGenerationParameters(model);
+  const workflowDurationParameter = semanticParameter(model, "duration");
+  const primaryParameters = [aspectParameter, resolutionParameter, workflowDurationParameter]
+    .filter((parameter): parameter is ModelParameter => Boolean(parameter))
+    .filter((parameter) => parameter.required)
+    .filter((parameter, index, items) => items.findIndex((item) => item.key === parameter.key) === index);
+  const primaryKeys = new Set(primaryParameters.map((parameter) => parameter.key));
+  const secondaryParameters = generationParameters.filter((parameter) => parameter.required && !parameter.derived && !primaryKeys.has(parameter.key));
+  const compactSettingsSummary = primaryParameters
+    .map((parameter) => formatParameterValue(parameter, parameters[parameter.key] ?? parameter.default))
+    .filter(Boolean)
+    .join(" · ");
   const incoming = (draft.inputModalities ?? []).flatMap((input) =>
     connectedAssetIds(nodeId, input).map((assetId) => ({ assetId, modality: input })),
   );
@@ -1733,24 +2001,48 @@ function CanvasNodeEditor({
   const manualIds = (draft.inputModalities ?? []).flatMap((input) =>
     (manualReferences[input] ?? []).map((assetId) => ({ assetId, modality: input })),
   );
-  const references = [...incoming, ...manualIds].reduce<Record<string, string[]>>(
-    (result, item) => {
-      result[item.modality] = [...(result[item.modality] ?? []), item.assetId];
-      return result;
-    },
-    {},
+  const promptReferences = collectPromptReferences(
+    Object.fromEntries((draft.inputModalities ?? []).map((input) => [
+      input, incoming.filter((item) => item.modality === input).map((item) => item.assetId),
+    ])),
+    Object.fromEntries((draft.inputModalities ?? []).map((input) => [input, manualReferences[input] ?? []])),
   );
+  const references = referenceAssetGroups(promptReferences);
+  const assetUrls = Object.fromEntries(libraryAssets.map((asset) => [asset.id, asset.url]));
+  const promptParts = resolvePromptDocument(String(draft.prompt ?? ""), draft.promptDocument, promptReferences);
+  const promptPatch = (parts: PromptPart[]) => {
+    const text = serializePrompt(parts, promptReferences);
+    return { prompt: text, promptDocument: { text, parts } };
+  };
   const update = (patch: Partial<CanvasNodeData>) => setDraft((current) => ({ ...current, ...patch }));
   const save = (patch: Partial<CanvasNodeData> = {}) => {
     const next = { ...draft, ...patch };
     setDraft(next);
     onSave(next);
   };
+  const changeParameter = (parameter: ModelParameter, value: unknown, commit: boolean) => {
+    const nextParameters = { ...parameters, [parameter.key]: value };
+    if (commit) save({ parameters: nextParameters });
+    else update({ parameters: nextParameters });
+  };
   const addReference = (input: CanvasModality, assetId: string) => {
     save({ referenceAssetIds: {
       ...manualReferences,
       [input]: [...new Set([...(manualReferences[input] ?? []), assetId])],
     } });
+  };
+  const removeReference = (reference: PromptReference) => {
+    const next = {
+      ...draft,
+      ...promptPatch(promptParts),
+      referenceAssetIds: {
+        ...manualReferences,
+        [reference.modality]: (manualReferences[reference.modality] ?? [])
+          .filter((assetId) => assetId !== reference.assetId),
+      },
+    };
+    setDraft(next);
+    onSave(next, reference);
   };
   const openAssetPicker = async () => {
     setAssetPickerOpen(true);
@@ -1804,8 +2096,9 @@ function CanvasNodeEditor({
   });
   const addSelectedLibraryAssets = () => {
     const nextReferences = { ...manualReferences };
-    for (const asset of libraryAssets) {
-      if (!selectedAssetIds.includes(asset.id) || !supportedReferenceTypes.has(asset.type as CanvasModality)) continue;
+    for (const assetId of selectedAssetIds) {
+      const asset = libraryAssets.find((item) => item.id === assetId);
+      if (!asset || !supportedReferenceTypes.has(asset.type as CanvasModality)) continue;
       const input = asset.type as CanvasModality;
       nextReferences[input] = [...new Set([...(nextReferences[input] ?? []), asset.id])];
     }
@@ -1885,6 +2178,11 @@ function CanvasNodeEditor({
   };
   const run = async () => {
     if (draft.kind !== "generation" || !model || busy || taskInProgress || modality === "text") return;
+    const missing = missingPromptReferences(promptParts, promptReferences);
+    if (missing.length) {
+      setNotice(`${missing.join("、")}已移除，请在提示词中重新选择参考素材`);
+      return;
+    }
     setBusy(true);
     setNotice("");
     const invocationParameters: Record<string, unknown> = {
@@ -1897,6 +2195,7 @@ function CanvasNodeEditor({
     };
     const invocation = {
       ...draft,
+      ...promptPatch(promptParts),
       providerId: model.providerId,
       modelId: model.id,
       taskType,
@@ -1909,13 +2208,12 @@ function CanvasNodeEditor({
         providerId: model.providerId,
         modelId: model.id,
         taskType,
-        prompt: String(draft.prompt ?? ""),
+        prompt: invocation.prompt,
         references,
         inputAssetIds: references.image ?? [],
         images: references.image ?? [],
         videos: references.video ?? [],
         audios: references.audio ?? [],
-        files: references.file ?? [],
         parameters: invocation.parameters as Record<string, unknown>,
         clientRequestId: crypto.randomUUID(),
       });
@@ -1952,32 +2250,47 @@ function CanvasNodeEditor({
     <section className="drama-node-editor">
       {draft.kind !== "generation" && <label>卡片名称<input value={String(draft.title ?? "")} maxLength={80} onChange={(event) => update({ title: event.target.value })} onBlur={() => save()} /></label>}
       {draft.kind !== "generation" && <label>内容类型
-        <select value={modality} disabled={draft.kind === "operation"} onChange={(event) => {
-          const nextModality = event.target.value as CanvasModality;
-          update({
-            modality: nextModality,
-            inputModalities: draft.kind === "generation" && nextModality === "video" ? ["image", "video", "audio"] : nextModality === "image" ? ["image"] : [],
-            outputModalities: [nextModality],
-            taskType: nextModality === "video" ? "video_generation" : nextModality === "audio" ? "audio_processing" : `${nextModality}_generation`,
-          });
-        }}>
-          {(["text", "image", "video", "audio"] as CanvasModality[]).map((item) => <option key={item} value={item}>{modalityTitle(item)}</option>)}
-        </select>
+        <MivoSelect
+          menuClassName="drama-canvas-select-menu"
+          ariaLabel="内容类型"
+          value={modality}
+          disabled={draft.kind === "operation"}
+          options={(["text", "image", "video", "audio"] as CanvasModality[]).map((item) => ({ value: item, label: modalityTitle(item) }))}
+          onChange={(value) => {
+            const nextModality = value as CanvasModality;
+            update({
+              modality: nextModality,
+              inputModalities: draft.kind === "generation" && nextModality === "video" ? ["image", "video", "audio"] : nextModality === "image" ? ["image"] : [],
+              outputModalities: [nextModality],
+              taskType: nextModality === "video" ? "video_generation" : nextModality === "audio" ? "audio_processing" : `${nextModality}_generation`,
+            });
+          }}
+        />
       </label>}
       {draft.kind === "operation" && (
-        <label>操作类型<select value={String(draft.operation ?? "extract_frame")} onChange={(event) => {
-          const operation = event.target.value;
-          const ports: Partial<CanvasNodeData> = operation === "extract_audio"
-            ? { inputModalities: ["video"], outputModalities: ["audio"], modality: "audio" }
-            : operation === "transcribe_audio"
-              ? { inputModalities: ["audio"], outputModalities: ["text"], modality: "text" }
-              : operation === "normalize_audio"
-                ? { inputModalities: ["audio"], outputModalities: ["audio"], modality: "audio" }
-                : { inputModalities: ["video"], outputModalities: ["video"], modality: "video" };
-          save({ operation, ...ports });
-        }}>
-          <option value="extract_audio">从视频提取音频</option><option value="transcribe_audio">语音转文字</option><option value="normalize_audio">音频响度标准化</option><option value="upscale_video">视频超分</option>
-        </select></label>
+        <label>操作类型
+          <MivoSelect
+            menuClassName="drama-canvas-select-menu"
+            ariaLabel="操作类型"
+            value={String(draft.operation ?? "extract_frame")}
+            options={[
+              { value: "extract_audio", label: "从视频提取音频" },
+              { value: "transcribe_audio", label: "语音转文字" },
+              { value: "normalize_audio", label: "音频响度标准化" },
+              { value: "upscale_video", label: "视频超分" },
+            ]}
+            onChange={(operation) => {
+              const ports: Partial<CanvasNodeData> = operation === "extract_audio"
+                ? { inputModalities: ["video"], outputModalities: ["audio"], modality: "audio" }
+                : operation === "transcribe_audio"
+                  ? { inputModalities: ["audio"], outputModalities: ["text"], modality: "text" }
+                  : operation === "normalize_audio"
+                    ? { inputModalities: ["audio"], outputModalities: ["audio"], modality: "audio" }
+                    : { inputModalities: ["video"], outputModalities: ["video"], modality: "video" };
+              save({ operation, ...ports });
+            }}
+          />
+        </label>
       )}
       {modality === "text" ? (
         <label>文本内容<textarea rows={5} value={String(draft.description ?? "")} onChange={(event) => update({ description: event.target.value })} onBlur={() => save()} /></label>
@@ -2019,19 +2332,16 @@ function CanvasNodeEditor({
                 >
                   <Plus size={20} />
                 </button>
-                {Object.entries(references).flatMap(([input, assetIds]) =>
-                  assetIds.map((assetId) => (
-                    <div className="drama-reference-item" key={`${input}-${assetId}`} title={assetId}>
-                      {input === "image" ? (
-                        <>
-                          <img src={backendResourceUrl(libraryAssets.find((asset) => asset.id === assetId)?.url ?? `/api/assets/${encodeURIComponent(assetId)}`)} alt="" onError={(event) => { event.currentTarget.hidden = true; }} />
-                          <ImageIcon className="drama-reference-fallback" size={16} aria-label="图片参考" />
-                        </>
-                      ) : input === "video" ? <Video size={15} /> : input === "audio" ? <AudioLines size={15} /> : <FileText size={15} />}
-                      <span>{assetId}</span>
-                    </div>
-                  )),
-                )}
+                {promptReferences.map((reference) => (
+                  <ReferenceButton
+                    key={`${reference.modality}-${reference.assetId}`}
+                    reference={reference}
+                    url={assetUrls[reference.assetId]}
+                    disabled={locked}
+                    onInsert={() => promptEditorRef.current?.insertReference(reference)}
+                    onRemove={() => removeReference(reference)}
+                  />
+                ))}
               </div>
               <button type="button" className="drama-generation-agent-reference" onClick={onContext}>
                 <ArrowUpRight size={14} />引用到 Agent
@@ -2053,7 +2363,15 @@ function CanvasNodeEditor({
           </section>
 
           <div className={`drama-generation-prompt${promptExpanded ? " is-expanded" : ""}`}>
-            <textarea rows={5} value={String(draft.prompt ?? "")} onChange={(event) => update({ prompt: event.target.value })} onBlur={() => save()} placeholder="描述你想生成的内容" aria-label="提示词" />
+            <PromptEditor
+              ref={promptEditorRef}
+              parts={promptParts}
+              references={promptReferences}
+              assetUrls={assetUrls}
+              disabled={locked}
+              onChange={(parts) => update(promptPatch(parts))}
+              onCommit={(parts) => save(promptPatch(parts))}
+            />
             <button type="button" className="drama-generation-expand" aria-label={promptExpanded ? "收起提示词" : "展开提示词"} aria-pressed={promptExpanded} title={promptExpanded ? "收起提示词" : "展开提示词"} onClick={() => setPromptExpanded((expanded) => !expanded)}>
               <Maximize2 size={14} />
             </button>
@@ -2061,9 +2379,15 @@ function CanvasNodeEditor({
 
           <section className="drama-generation-settings" aria-label="生成参数">
             <label className="drama-model-select">
-              <select aria-label="模型" value={model?.id ?? ""} onChange={(event) => {
-                const selected = compatibleModels.find((item) => item.id === event.target.value);
-                if (selected) {
+              <MivoSelect
+                menuClassName="drama-canvas-select-menu"
+                ariaLabel="模型"
+                value={model?.id ?? ""}
+                placeholder="选择模型"
+                options={compatibleModels.map((item) => ({ value: item.id, label: item.name.replace(/\s*[（(]ComfyUI[）)]/gi, "") }))}
+                onChange={(value) => {
+                  const selected = compatibleModels.find((item) => item.id === value);
+                  if (!selected) return;
                   const accepted = selected.references?.reduce<CanvasModality[]>(
                     (result, reference) => {
                       if (reference.type !== "file") result.push(reference.type);
@@ -2084,58 +2408,71 @@ function CanvasNodeEditor({
                       (accepted ?? []).map((input) => [input, manualReferences[input] ?? []]),
                     ),
                   });
-                }
-              }}>
-                <option value="">选择模型</option>
-                {compatibleModels.map((item) => <option key={item.id} value={item.id}>{item.name.replace(/\s*[（(]ComfyUI[）)]/gi, "")}</option>)}
-              </select>
+                }}
+              />
             </label>
 
-            {modality !== "audio" && (
-              <div className="drama-generation-compact-settings">
-                {aspectParameter && <label>
-                  <span className="visually-hidden">画面比例</span>
-                  <select aria-label="画面比例" value={String(parameters[aspectParameter.key] ?? aspectParameter.default ?? aspectParameter.options?.[0] ?? "")} onChange={(event) => {
-                    const option = aspectParameter.options?.find((candidate) => String(candidate) === event.target.value) ?? event.target.value;
-                    save({ parameters: { ...parameters, [aspectParameter.key]: option } });
-                  }}>
-                    {parameterOptions(aspectParameter, []).map((item) => <option key={String(item)} value={String(item)}>{String(item)}</option>)}
-                  </select>
-                </label>}
-                {resolutionParameter && <label>
-                  <span className="visually-hidden">清晰度</span>
-                  <select aria-label="清晰度" value={String(parameters[resolutionParameter.key] ?? resolutionParameter.default ?? resolutionParameter.options?.[0] ?? "")} onChange={(event) => {
-                    const option = resolutionParameter.options?.find((candidate) => String(candidate) === event.target.value) ?? event.target.value;
-                    save({ parameters: { ...parameters, [resolutionParameter.key]: option } });
-                  }}>
-                    {parameterOptions(resolutionParameter, []).map((item) => <option key={String(item)} value={String(item)}>{String(item)}</option>)}
-                  </select>
-                </label>}
-                {modality === "video" && durationParameter && (
-                  <label className="drama-duration-select">
-                    <span className="visually-hidden">视频时长</span>
-                    {durationParameter.options?.length ? <select aria-label="视频时长（秒）" value={String(parameters[durationParameter.key] ?? durationParameter.default ?? durationParameter.options[0])} onChange={(event) => {
-                      const option = durationParameter.options?.find((candidate) => String(candidate) === event.target.value);
-                      if (option !== undefined) save({ parameters: { ...parameters, [durationParameter.key]: option } });
-                    }}>{durationParameter.options.map((option) => <option key={String(option)} value={String(option)}>{String(option)}</option>)}</select> : <input aria-label="视频时长（秒）" type="number" min={durationParameter.min ?? 0.1} max={durationParameter.max} step="0.1" value={Number(parameters[durationParameter.key] ?? durationParameter.default ?? 5)} onChange={(event) => update({ parameters: { ...parameters, [durationParameter.key]: Number(event.target.value) } })} onBlur={() => save()} />}
-                    <span>秒</span>
+            {primaryParameters.length > 0 && (
+              <button
+                ref={settingsTriggerRef}
+                type="button"
+                className="drama-generation-settings-trigger"
+                aria-label="生成参数"
+                aria-haspopup="dialog"
+                aria-expanded={settingsOpen}
+                disabled={locked}
+                onClick={() => setSettingsOpen((open) => !open)}
+              >
+                <SlidersHorizontal size={14} />
+                <span>{compactSettingsSummary || "参数"}</span>
+              </button>
+            )}
+            {settingsOpen && settingsPosition && typeof document !== "undefined" && createPortal(
+              <div
+                ref={settingsPopoverRef}
+                className="drama-generation-settings-popover"
+                role="dialog"
+                aria-label="生成参数"
+                style={settingsPosition}
+              >
+                <header>
+                  <strong>生成参数</strong>
+                  <button type="button" aria-label="关闭生成参数" onClick={() => setSettingsOpen(false)}><X size={14} /></button>
+                </header>
+                <div className="drama-generation-settings-fields">
+                  {primaryParameters.map((parameter) => (
+                    <label key={parameter.key}>
+                      <span>{parameter.label}{parameter.required && <em>必填</em>}</span>
+                      <WorkflowParameterControl
+                        parameter={parameter}
+                        value={parameters[parameter.key] ?? parameter.default}
+                        disabled={locked}
+                        onChange={(value, commit) => changeParameter(parameter, value, commit)}
+                        onCommit={(value) => changeParameter(parameter, value, true)}
+                      />
+                    </label>
+                  ))}
+                </div>
+              </div>,
+              document.body,
+            )}
+            {secondaryParameters.length > 0 && (
+              <div className="drama-generation-secondary-settings" onWheel={(event) => { if (Math.abs(event.deltaY) > Math.abs(event.deltaX)) event.currentTarget.scrollLeft += event.deltaY; }}>
+                {secondaryParameters.map((parameter) => (
+                  <label className={`drama-generation-secondary-parameter is-${parameterIdentity(parameter)}`} key={parameter.key}>
+                    <span>{parameter.label}</span>
+                    <WorkflowParameterControl
+                      parameter={parameter}
+                      value={parameters[parameter.key] ?? parameter.default}
+                      disabled={locked}
+                      compact
+                      onChange={(value, commit) => changeParameter(parameter, value, commit)}
+                      onCommit={(value) => changeParameter(parameter, value, true)}
+                    />
                   </label>
-                )}
+                ))}
               </div>
             )}
-            {(model?.parameters ?? [])
-              .filter((parameter) => parameter.options?.length && ![aspectParameter?.key, resolutionParameter?.key, durationParameter?.key].includes(parameter.key))
-              .map((parameter) => (
-                <label className="drama-generation-extra-setting" key={parameter.key}>
-                  <span>{parameter.label}</span>
-                  <select value={String(parameters[parameter.key] ?? parameter.default ?? "")} onChange={(event) => {
-                    const option = parameter.options?.find((candidate) => String(candidate) === event.target.value);
-                    if (option !== undefined) save({ parameters: { ...parameters, [parameter.key]: option } });
-                  }}>
-                    {parameter.options?.map((option) => <option key={String(option)} value={String(option)}>{String(option)}</option>)}
-                  </select>
-                </label>
-              ))}
             {notice && <p role="alert" className="drama-generation-notice">{notice}</p>}
             <div className="drama-generation-actions">
               <button

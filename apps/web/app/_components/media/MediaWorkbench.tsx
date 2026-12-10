@@ -1,5 +1,7 @@
 "use client";
 
+import "../../mivoDesign.css";
+
 import {
   CheckCircle2,
   CircleX,
@@ -15,6 +17,7 @@ import {
   Video,
 } from "lucide-react";
 import NextImage from "next/image";
+import { MivoSelect } from "../ui/MivoSelect";
 import { mediaAssetUrl } from "../../_features/media/api";
 import { useMediaGeneration } from "../../_features/media/useMediaGeneration";
 import { useModelSettings } from "../../_features/models/useModelSettings";
@@ -101,25 +104,21 @@ export function MediaWorkbench() {
 
           <label className="workbench-field">
             <span>生成 / 处理模型</span>
-            <select
+            <MivoSelect
+              ariaLabel="生成或处理模型"
               value={generation.selectedModelId}
-              onChange={(event) =>
-                generation.setSelectedModelId(event.target.value)
-              }
-            >
-              {generation.availableModels.map((model) => (
-                <option key={model.id} value={model.id}>
-                  {model.name}
-                  {model.kind === "comfy_workflow"
-                    ? generation.mode === "image"
-                      ? "（图片工作流）"
-                      : generation.mode === "video"
-                        ? "（视频工作流）"
-                        : "（音频工作流）"
-                    : "（内置）"}
-                </option>
-              ))}
-            </select>
+              options={generation.availableModels.map((model) => ({
+                value: model.id,
+                label: `${model.name}${model.kind === "comfy_workflow"
+                  ? generation.mode === "image"
+                    ? "（图片工作流）"
+                    : generation.mode === "video"
+                      ? "（视频工作流）"
+                      : "（音频工作流）"
+                  : "（内置）"}`,
+              }))}
+              onChange={generation.setSelectedModelId}
+            />
           </label>
 
           <label className="workbench-field">
@@ -158,36 +157,30 @@ export function MediaWorkbench() {
             <div className="field-pair">
               <label className="workbench-field">
                 <span>画幅</span>
-                <select
+                <MivoSelect
+                  ariaLabel="画幅"
                   value={generation.aspectRatio}
-                  onChange={(event) =>
-                    generation.setAspectRatio(event.target.value)
-                  }
-                >
-                  <option value="16:9">16:9 横屏</option>
-                  <option value="9:16">9:16 竖屏</option>
-                  <option value="1:1">1:1 方形</option>
-                </select>
+                  options={[
+                    { value: "16:9", label: "16:9 横屏" },
+                    { value: "9:16", label: "9:16 竖屏" },
+                    { value: "1:1", label: "1:1 方形" },
+                  ]}
+                  onChange={generation.setAspectRatio}
+                />
               </label>
               <label className="workbench-field">
                 <span>{generation.mode === "image" ? "数量" : "视频长度"}</span>
-                <select
-                  value={generation.count}
+                <MivoSelect
+                  ariaLabel={generation.mode === "image" ? "数量" : "视频长度"}
+                  value={String(generation.count)}
                   disabled={generation.mode === "video"}
-                  onChange={(event) =>
-                    generation.setCount(Number(event.target.value))
-                  }
-                >
-                  {generation.mode === "image" ? (
-                    <>
-                      <option value="1">1 张</option>
-                      <option value="2">2 张</option>
-                      <option value="4">4 张</option>
-                    </>
-                  ) : (
-                    <option value="1">17 帧 / 约 1.4 秒</option>
-                  )}
-                </select>
+                  options={generation.mode === "image" ? [
+                    { value: "1", label: "1 张" },
+                    { value: "2", label: "2 张" },
+                    { value: "4", label: "4 张" },
+                  ] : [{ value: "1", label: "17 帧 / 约 1.4 秒" }]}
+                  onChange={(value) => generation.setCount(Number(value))}
+                />
               </label>
             </div>
           )}

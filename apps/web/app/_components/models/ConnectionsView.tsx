@@ -1,5 +1,7 @@
 "use client";
 
+import "../../mivoDesign.css";
+
 import {
   CheckCircle2,
   FlaskConical,
@@ -13,6 +15,7 @@ import { testTextModel } from "../../_features/models/api";
 import type { Model, ModelTestResult } from "../../_features/models/types";
 import { useModelSettings } from "../../_features/models/useModelSettings";
 import { ModelsSectionNav } from "./ModelsSectionNav";
+import { MivoSelect } from "../ui/MivoSelect";
 
 export function ConnectionsView() {
   const settings = useModelSettings();
@@ -93,18 +96,12 @@ export function ConnectionsView() {
           <div className="model-config-body">
             <label className="workbench-field">
               <span>默认文本模型</span>
-              <select
+              <MivoSelect
+                ariaLabel="默认文本模型"
                 value={settings.selectedModelId}
-                onChange={(event) =>
-                  void settings.selectModel(event.target.value)
-                }
-              >
-                {textModels.map((model) => (
-                  <option key={model.id} value={model.id}>
-                    {model.providerName} / {model.name}
-                  </option>
-                ))}
-              </select>
+                options={textModels.map((model) => ({ value: model.id, label: `${model.providerName} / ${model.name}` }))}
+                onChange={(value) => void settings.selectModel(value)}
+              />
             </label>
 
             {settings.selectedModel?.providerId === "volcengine" && (

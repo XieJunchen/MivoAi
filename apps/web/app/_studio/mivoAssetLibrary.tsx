@@ -1,5 +1,7 @@
 "use client";
 
+import "../mivoDesign.css";
+
 import {
   FileAudio,
   FileImage,
@@ -96,7 +98,7 @@ export function MivoAssetLibrary() {
 
 function AssetCard({ asset }: { asset: LibraryAsset }) {
   return (
-    <article className="mv-asset-card">
+    <article className={`mv-asset-card is-${asset.type}`}>
       <div className="mv-asset-preview">
         {asset.type === "image" ? <img src={backendResourceUrl(asset.url)} alt="" loading="lazy" /> : asset.type === "video" ? <video src={backendResourceUrl(asset.url)} muted controls preload="metadata" /> : asset.type === "audio" ? <FileAudio size={30} /> : <FileText size={30} />}
         <span>{asset.type === "image" ? "图片" : asset.type === "video" ? "视频" : asset.type === "audio" ? "音频" : "文件"}</span>

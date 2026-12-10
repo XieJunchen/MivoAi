@@ -1,5 +1,7 @@
 "use client";
 
+import "../mivoDesign.css";
+
 import {
   CheckCircle2,
   CircleDot,

@@ -4,6 +4,7 @@ import "./theme.css";
 import "./drama-workspace.css";
 import "./studio-ui.css";
 import "./mivo.css";
+import "./mivoDesign.css";
 import { MivoShell } from "./_studio/mivoShell";
 
 export const metadata: Metadata = {

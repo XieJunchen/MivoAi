@@ -1,4 +1,5 @@
 import { dramaStages, type DramaStage } from "./productionStages";
+import type { PromptDocument } from "./promptReferences";
 import type {
   DramaDocument,
   DramaEntity,
@@ -34,6 +35,7 @@ export type CanvasNodeData = Record<string, unknown> & {
   providerId?: string;
   taskType?: string;
   prompt?: string;
+  promptDocument?: PromptDocument;
   parameters?: Record<string, unknown>;
   status?: string;
   operation?: string;

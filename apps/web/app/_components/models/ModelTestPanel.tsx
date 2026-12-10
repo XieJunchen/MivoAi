@@ -1,5 +1,7 @@
 "use client";
 
+import "../../mivoDesign.css";
+
 import {
   CheckCircle2,
   CircleX,
@@ -26,6 +28,7 @@ import {
   acceptForAssetType,
   GenerationParameterInput,
 } from "../media/GenerationParameterInput";
+import { MivoSelect } from "../ui/MivoSelect";
 
 type ModelTestPanelProps = {
   model: Model;
@@ -323,35 +326,29 @@ function MediaModelTest({
           <div className="model-test-basic-grid">
             <label className="workbench-field">
               <span>画幅</span>
-              <select
+              <MivoSelect
+                ariaLabel="画幅"
                 value={generation.aspectRatio}
-                onChange={(event) =>
-                  generation.setAspectRatio(event.target.value)
-                }
-              >
-                <option value="16:9">16:9 横屏</option>
-                <option value="9:16">9:16 竖屏</option>
-                <option value="1:1">1:1 方形</option>
-              </select>
+                options={[
+                  { value: "16:9", label: "16:9 横屏" },
+                  { value: "9:16", label: "9:16 竖屏" },
+                  { value: "1:1", label: "1:1 方形" },
+                ]}
+                onChange={generation.setAspectRatio}
+              />
             </label>
             <label className="workbench-field">
               <span>{mode === "image" ? "数量" : "视频长度"}</span>
-              <select
-                value={generation.count}
+              <MivoSelect
+                ariaLabel={mode === "image" ? "数量" : "视频长度"}
+                value={String(generation.count)}
                 disabled={mode === "video"}
-                onChange={(event) =>
-                  generation.setCount(Number(event.target.value))
-                }
-              >
-                {mode === "image" ? (
-                  <>
-                    <option value="1">1 张</option>
-                    <option value="2">2 张</option>
-                  </>
-                ) : (
-                  <option value="1">17 帧 / 约 1.4 秒</option>
-                )}
-              </select>
+                options={mode === "image" ? [
+                  { value: "1", label: "1 张" },
+                  { value: "2", label: "2 张" },
+                ] : [{ value: "1", label: "17 帧 / 约 1.4 秒" }]}
+                onChange={(value) => generation.setCount(Number(value))}
+              />
             </label>
           </div>
         )}

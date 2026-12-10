@@ -1,5 +1,7 @@
 "use client";
 
+import "../mivoDesign.css";
+
 import { CheckCircle2, Cpu, FlaskConical, Network, Search, Sparkles, Workflow } from "lucide-react";
 import Link from "next/link";
 import { useMemo, useState } from "react";
@@ -50,7 +52,7 @@ export function MivoModelCenter() {
           return (
             <article className="mv-model-card" key={model.id}>
               <header><span><Cpu size={18} /></span><div><small>{model.providerName}</small><h2>{model.name}</h2></div><em className={model.configured || model.providerId === "codex_local" ? "ready" : ""}>{model.configured || model.providerId === "codex_local" ? "已配置" : model.integrationStatus === "ready" ? "缺凭证" : "待接入"}</em></header>
-              <div className="mv-model-tags">{model.capabilities.map((capability) => <span key={capability}>{capabilityLabel(capability)}</span>)}</div>
+              <div className="mv-model-tags">{model.capabilities.map((capability) => <span className={`is-${capability}`} key={capability}>{capabilityLabel(capability)}</span>)}</div>
               <div className="mv-model-meta"><span>执行方式</span><strong>{model.executionMode === "async" ? "持久任务" : "同步"}</strong></div>
               <footer>
                 <Link href="/models/connections"><FlaskConical size={13} />测试连接</Link>

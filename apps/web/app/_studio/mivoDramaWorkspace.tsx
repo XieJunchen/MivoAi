@@ -2,6 +2,7 @@
 
 import "@xyflow/react/dist/style.css";
 import "./mivoDramaWorkspace.css";
+import "../mivoDesign.css";
 
 import {
   Bot,
@@ -27,6 +28,7 @@ import { useDramaCanvas } from "../_features/drama/useDramaCanvas";
 import { useDramaProjects } from "../_features/drama/useDramaProjects";
 import { MivoDramaAgent, type AgentReference } from "./mivoDramaAgent";
 import { MivoDramaCanvas } from "./mivoDramaCanvas";
+import { MivoSelect } from "../_components/ui/MivoSelect";
 
 type Projects = ReturnType<typeof useDramaProjects>;
 type Panel = "nodes" | "add";
@@ -274,23 +276,16 @@ function WorkspaceFrame({
         </Link>
         <div className="drama-editor-title">
           {drama.projects.length ? (
-            <select
-              aria-label="切换短剧项目"
+            <MivoSelect
+              menuClassName="drama-canvas-select-menu"
+              className="drama-project-select"
+              ariaLabel="切换短剧项目"
               value={project?.id ?? ""}
+              options={drama.projects.map((item) => ({ value: item.id, label: item.title }))}
+              placeholder="选择项目"
               disabled={lockNavigation || drama.saving}
-              onChange={(event) => onSelect(event.target.value)}
-            >
-              {!project && (
-                <option value="" disabled>
-                  选择项目
-                </option>
-              )}
-              {drama.projects.map((item) => (
-                <option key={item.id} value={item.id}>
-                  {item.title}
-                </option>
-              ))}
-            </select>
+              onChange={onSelect}
+            />
           ) : (
             <span>短剧工作台</span>
           )}
@@ -409,25 +404,27 @@ function ProjectForm({
       <div className="drama-project-fields">
         <label>
           画幅
-          <select
+          <MivoSelect
+            menuClassName="drama-canvas-select-menu"
+            ariaLabel="画幅"
             value={format}
-            onChange={(event) => setFormat(event.target.value)}
-          >
-            <option value="9:16">9:16 竖屏</option>
-            <option value="16:9">16:9 横屏</option>
-            <option value="1:1">1:1 方形</option>
-          </select>
+            options={[
+              { value: "9:16", label: "9:16 竖屏" },
+              { value: "16:9", label: "16:9 横屏" },
+              { value: "1:1", label: "1:1 方形" },
+            ]}
+            onChange={setFormat}
+          />
         </label>
         <label>
           视觉风格
-          <select
+          <MivoSelect
+            menuClassName="drama-canvas-select-menu"
+            ariaLabel="视觉风格"
             value={visualStyle}
-            onChange={(event) => setVisualStyle(event.target.value)}
-          >
-            {["电影写实", "东方古风", "悬疑冷调", "都市情感"].map((item) => (
-              <option key={item}>{item}</option>
-            ))}
-          </select>
+            options={["电影写实", "东方古风", "悬疑冷调", "都市情感"].map((item) => ({ value: item, label: item }))}
+            onChange={setVisualStyle}
+          />
         </label>
       </div>
       {notice && (

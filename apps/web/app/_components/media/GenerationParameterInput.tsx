@@ -1,6 +1,7 @@
 "use client";
 
 import type { WorkflowParameter } from "../../_features/workflows/types";
+import { MivoSelect } from "../ui/MivoSelect";
 
 type GenerationParameterInputProps = {
   parameter: WorkflowParameter;
@@ -30,16 +31,12 @@ export function GenerationParameterInput({
     return (
       <label className="workbench-field">
         <span>{parameter.label}</span>
-        <select
+        <MivoSelect
+          ariaLabel={parameter.label}
           value={String(value ?? "")}
-          onChange={(event) => onChange(event.target.value)}
-        >
-          {options.map((option) => (
-            <option key={option} value={option}>
-              {option}
-            </option>
-          ))}
-        </select>
+          options={options.map((option) => ({ value: option, label: option }))}
+          onChange={onChange}
+        />
       </label>
     );
   }

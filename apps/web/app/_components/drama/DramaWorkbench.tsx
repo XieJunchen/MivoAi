@@ -1,5 +1,7 @@
 "use client";
 
+import "../../mivoDesign.css";
+
 import {
   ArrowRight,
   BookOpenText,
