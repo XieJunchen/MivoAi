@@ -2332,3 +2332,551 @@ html[data-theme="light"] .drama-editor {
   background: var(--mv-red-soft);
   color: var(--mv-red);
 }
+/* Production timeline: explain the stage and provide a real empty-state path. */
+body main.drama-studio-page .drama-production-back {
+  display: inline-flex;
+  min-height: 34px;
+  align-items: center;
+  margin: 10px 14px 0;
+  padding: 0 12px;
+  border: 1px solid var(--mv-line);
+  border-radius: 9px;
+  background: var(--mv-panel);
+  color: var(--mv-body);
+  font-size: 13px;
+  text-decoration: none;
+}
+
+body main.drama-studio-page .drama-production-back:hover {
+  border-color: var(--mv-line2);
+  background: var(--mv-panel2);
+}
+
+body main.drama-studio-page .drama-timeline-head {
+  min-height: 96px !important;
+  padding: 18px 20px !important;
+  border-bottom: 1px solid var(--mv-line) !important;
+}
+
+body main.drama-studio-page .drama-timeline-head .eyebrow {
+  color: var(--mv-blue) !important;
+  font-size: 11px !important;
+  letter-spacing: .1em !important;
+}
+
+body main.drama-studio-page .drama-timeline-head h3 {
+  color: var(--mv-ink) !important;
+  font-size: 24px !important;
+  line-height: 1.25 !important;
+}
+
+body main.drama-studio-page .drama-timeline-head p {
+  max-width: 720px;
+  color: var(--mv-muted) !important;
+  font-size: 14px !important;
+  line-height: 1.65 !important;
+}
+
+body main.drama-studio-page .drama-timeline-summary > span {
+  min-height: 32px !important;
+  padding: 0 10px !important;
+  border-color: var(--mv-line) !important;
+  border-radius: 9px !important;
+  background: var(--mv-panel2) !important;
+  color: var(--mv-body) !important;
+  font-size: 12px !important;
+}
+
+body main.drama-studio-page .drama-timeline-summary > span.is-waiting {
+  border-color: color-mix(in srgb, var(--mv-amber) 30%, var(--mv-line)) !important;
+  background: var(--mv-amber-soft) !important;
+  color: var(--mv-amber) !important;
+}
+
+body main.drama-studio-page .drama-timeline-empty {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 22px;
+  min-height: 520px;
+  padding: 34px 40px 38px;
+  align-content: center;
+  color: var(--mv-muted);
+  text-align: left;
+}
+
+.drama-timeline-empty-intro {
+  display: flex;
+  align-items: flex-start;
+  gap: 16px;
+}
+
+.drama-timeline-empty-intro > span {
+  display: grid;
+  width: 52px;
+  height: 52px;
+  flex: 0 0 auto;
+  place-items: center;
+  border: 1px solid color-mix(in srgb, var(--mv-blue) 30%, var(--mv-line));
+  border-radius: 14px;
+  background: var(--mv-blue-soft);
+  color: var(--mv-blue);
+}
+
+.drama-timeline-empty-intro strong {
+  color: var(--mv-ink) !important;
+  font-size: 20px !important;
+  line-height: 1.35;
+}
+
+.drama-timeline-empty-intro p {
+  max-width: 760px;
+  margin: 6px 0 0 !important;
+  color: var(--mv-muted) !important;
+  font-size: 14px !important;
+  line-height: 1.7 !important;
+}
+
+.drama-timeline-empty-steps {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.drama-timeline-empty-steps li {
+  display: flex;
+  min-width: 0;
+  gap: 10px;
+  padding: 13px;
+  border: 1px solid var(--mv-line);
+  border-radius: 12px;
+  background: var(--mv-panel);
+}
+
+.drama-timeline-empty-steps li > span {
+  display: grid;
+  width: 26px;
+  height: 26px;
+  flex: 0 0 auto;
+  place-items: center;
+  border-radius: 8px;
+  background: var(--mv-panel3);
+  color: var(--mv-muted);
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.drama-timeline-empty-steps li.is-current {
+  border-color: color-mix(in srgb, var(--mv-blue) 38%, var(--mv-line));
+  background: var(--mv-blue-soft);
+}
+
+.drama-timeline-empty-steps li.is-current > span {
+  background: var(--mv-blue);
+  color: var(--ui-primary-text);
+}
+
+.drama-timeline-empty-steps strong {
+  display: block;
+  color: var(--mv-ink);
+  font-size: 13px;
+  line-height: 1.4;
+}
+
+.drama-timeline-empty-steps small {
+  display: block;
+  margin-top: 3px;
+  color: var(--mv-muted);
+  font-size: 11px;
+  line-height: 1.5;
+}
+
+.drama-timeline-empty-preview {
+  display: grid;
+  gap: 7px;
+  padding: 14px;
+  border: 1px solid var(--mv-line);
+  border-radius: 12px;
+  background: var(--mv-panel2);
+}
+
+.drama-timeline-empty-preview > div {
+  display: grid;
+  grid-template-columns: 52px minmax(0, 1fr);
+  align-items: center;
+  gap: 10px;
+}
+
+.drama-timeline-empty-preview span {
+  color: var(--mv-muted);
+  font-size: 11px;
+}
+
+.drama-timeline-empty-preview i {
+  display: block;
+  height: 18px;
+  border-radius: 5px;
+  background: var(--mv-panel3);
+}
+
+.drama-timeline-empty-preview > div:nth-child(1) {
+  grid-template-columns: 52px repeat(4, minmax(0, 1fr));
+}
+
+.drama-timeline-empty-preview > div:nth-child(1) i:nth-of-type(1) { background: var(--mv-blue-soft); }
+.drama-timeline-empty-preview > div:nth-child(1) i:nth-of-type(2) { background: var(--mv-violet-soft); }
+.drama-timeline-empty-preview > div:nth-child(1) i:nth-of-type(3) { background: var(--mv-teal-soft); }
+.drama-timeline-empty-preview > div:nth-child(1) i:nth-of-type(4) { background: var(--mv-amber-soft); }
+.drama-timeline-empty-preview > div:nth-child(2) i { width: 62%; background: var(--mv-violet-soft); }
+.drama-timeline-empty-preview > div:nth-child(3) i { width: 84%; background: var(--mv-teal-soft); }
+
+.drama-timeline-empty-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 9px;
+}
+
+.drama-timeline-empty-actions button {
+  display: inline-flex;
+  min-height: 40px;
+  align-items: center;
+  gap: 7px;
+  padding: 0 15px;
+  border: 1px solid var(--mv-line2);
+  border-radius: 10px;
+  background: var(--mv-panel);
+  color: var(--mv-body);
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.drama-timeline-empty-actions button:hover {
+  background: var(--mv-panel2);
+}
+
+.drama-timeline-empty-actions button.is-primary {
+  border-color: var(--ui-primary);
+  background: linear-gradient(135deg, var(--mv-blue2), var(--mv-amber));
+  color: var(--ui-primary-text);
+  font-weight: 650;
+}
+
+@media (max-width: 900px) {
+  body main.drama-studio-page .drama-timeline-empty {
+    min-height: 0;
+    padding: 24px 18px;
+  }
+
+  .drama-timeline-empty-steps {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+body main.drama-studio-page {
+  background: var(--mv-bg) !important;
+  color: var(--mv-ink) !important;
+}
+
+body main.drama-studio-page .drama-main-stage {
+  border-color: var(--mv-line) !important;
+  background: var(--mv-panel) !important;
+  color: var(--mv-ink) !important;
+}
+
+body main.drama-studio-page .drama-timeline-head {
+  border-color: var(--mv-line) !important;
+}
+
+body main.drama-studio-page .drama-timeline-board,
+body main.drama-studio-page .drama-timeline-empty {
+  color: var(--mv-muted) !important;
+}
+
+.drama-timeline-empty-preview > div:nth-child(2) {
+  grid-template-columns: 52px repeat(2, minmax(0, 1fr));
+}
+
+.drama-timeline-empty-preview > div:nth-child(3) {
+  grid-template-columns: 52px minmax(0, 1fr);
+}
+/* Production workspace redesign: project bar, phase navigation, work surface, Agent rail. */
+body main.drama-studio-page {
+  height: 100dvh;
+  overflow: hidden;
+}
+
+body main.drama-studio-page .drama-split-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(360px, 420px);
+  gap: 12px;
+  height: 100%;
+  padding: 12px;
+  background: var(--mv-bg);
+}
+
+body main.drama-studio-page .drama-main-column {
+  display: flex;
+  min-width: 0;
+  min-height: 0;
+  flex-direction: column;
+  gap: 10px;
+}
+
+body main.drama-studio-page .drama-project-command {
+  flex: 0 0 auto;
+  min-height: 56px;
+  margin: 0;
+  padding: 8px 10px;
+  border: 1px solid var(--mv-line);
+  border-radius: 12px;
+  background: var(--mv-panel);
+}
+
+body main.drama-studio-page .drama-project-identity .drama-production-back {
+  min-height: 32px;
+  margin: 0;
+  padding: 0 10px;
+  gap: 6px;
+  border-color: var(--mv-line);
+  background: var(--mv-panel2);
+  color: var(--mv-body);
+  font-size: 12px;
+}
+
+.drama-production-nav {
+  display: grid;
+  flex: 0 0 auto;
+  gap: 8px;
+  padding: 10px;
+  border: 1px solid var(--mv-line);
+  border-radius: 12px;
+  background: var(--mv-panel);
+}
+
+.drama-production-phases {
+  display: grid;
+  grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr) minmax(0, 1.4fr);
+  gap: 8px;
+}
+
+.drama-production-phases > section {
+  display: grid;
+  min-width: 0;
+  gap: 6px;
+  padding: 8px;
+  border-radius: 10px;
+  background: var(--mv-panel2);
+}
+
+.drama-production-phases > section > header {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 6px;
+  color: var(--mv-muted);
+  font-size: 11px;
+}
+
+.drama-production-phases > section > header strong {
+  color: var(--mv-ink);
+  font-size: 12px;
+}
+
+.drama-production-phases > section > header small {
+  margin-left: auto;
+  overflow: hidden;
+  color: var(--mv-faint);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.drama-production-phases > section > div {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(118px, 1fr));
+  gap: 4px;
+}
+
+.drama-production-phases button {
+  display: grid;
+  grid-template-columns: 22px auto minmax(0, 1fr);
+  min-width: 0;
+  min-height: 36px;
+  align-items: center;
+  gap: 6px;
+  padding: 0 8px;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--mv-body);
+  font: inherit;
+  font-size: 12px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.drama-production-phases button:hover {
+  background: var(--mv-panel3);
+}
+
+.drama-production-phases button > span {
+  display: grid;
+  width: 22px;
+  height: 22px;
+  place-items: center;
+  border-radius: 6px;
+  background: var(--mv-panel3);
+  color: var(--mv-muted);
+  font-size: 10px;
+  font-weight: 700;
+}
+
+.drama-production-phases button strong {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.drama-production-phases button.active {
+  border-color: color-mix(in srgb, var(--mv-blue) 42%, var(--mv-line));
+  background: var(--mv-blue-soft);
+  color: var(--mv-blue);
+}
+
+.drama-production-phases button.active > span {
+  background: var(--mv-blue);
+  color: var(--ui-primary-text);
+}
+
+.drama-production-scope {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 6px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.drama-production-scope::-webkit-scrollbar {
+  display: none;
+}
+
+.drama-production-scope > span {
+  flex: 0 0 auto;
+  margin-right: 2px;
+  color: var(--mv-muted);
+  font-size: 11px;
+}
+
+.drama-production-scope button {
+  flex: 0 0 auto;
+  min-height: 28px;
+  padding: 0 10px;
+  border: 1px solid var(--mv-line);
+  border-radius: 999px;
+  background: var(--mv-panel);
+  color: var(--mv-body);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.drama-production-scope button:hover {
+  background: var(--mv-panel2);
+}
+
+.drama-production-scope button.active {
+  border-color: color-mix(in srgb, var(--mv-violet) 40%, var(--mv-line));
+  background: var(--mv-violet-soft);
+  color: var(--mv-violet);
+}
+
+.drama-production-scope small {
+  flex: 0 0 auto;
+  color: var(--mv-faint);
+  font-size: 11px;
+}
+
+body main.drama-studio-page .drama-live-workspace.is-flow {
+  display: block;
+  flex: 1 1 auto;
+  min-height: 0;
+  border: 0;
+  background: transparent;
+}
+
+body main.drama-studio-page .drama-live-workspace.is-flow .drama-live-center {
+  height: 100%;
+  min-height: 0;
+}
+
+body main.drama-studio-page .drama-live-workspace.is-flow .drama-workspace {
+  height: 100%;
+  min-height: 0;
+}
+
+body main.drama-studio-page .drama-live-workspace.is-flow .drama-main-stage {
+  height: 100%;
+  min-height: 0;
+  overflow: auto;
+  padding: 18px;
+  border: 1px solid var(--mv-line);
+  border-radius: 12px;
+  background: var(--mv-panel);
+}
+
+body main.drama-studio-page .drama-agent-column {
+  min-width: 0;
+  min-height: 0;
+}
+
+@media (max-width: 1180px) {
+  .drama-production-phases {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 980px) {
+  body main.drama-studio-page .drama-split-layout {
+    display: block;
+    padding: 8px;
+  }
+
+  body main.drama-studio-page .drama-main-column {
+    height: 100%;
+  }
+
+  body main.drama-studio-page .drama-live-workspace.is-flow .drama-main-stage {
+    padding: 14px;
+  }
+}
+body main.drama-studio-page .drama-document-editor {
+  border-color: var(--mv-line) !important;
+  background: var(--mv-panel2) !important;
+}
+
+body main.drama-studio-page .drama-document-editor textarea {
+  background: transparent !important;
+  color: var(--mv-ink) !important;
+  caret-color: var(--mv-blue);
+}
+
+body main.drama-studio-page .drama-document-editor textarea::placeholder {
+  color: var(--mv-faint) !important;
+}
+
+body main.drama-studio-page .drama-document-editor-foot {
+  border-top: 1px solid var(--mv-line);
+  background: var(--mv-panel2) !important;
+  color: var(--mv-muted) !important;
+}
+
+body main.drama-studio-page .drama-document-editor-foot strong {
+  color: var(--mv-red);
+}
+
+body main.drama-studio-page .drama-project-identity .drama-production-back {
+  flex: 0 0 auto;
+  white-space: nowrap;
+}

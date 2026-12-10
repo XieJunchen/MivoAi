@@ -41,7 +41,7 @@ function MivoApplicationShell({ children }: { children: ReactNode }) {
   const { theme, setTheme } = useMivoTheme();
   const pageLabel = currentPageLabel(pathname);
 
-  if (pathname === "/drama") return children;
+  if (pathname.startsWith("/drama")) return children;
 
   return (
     <div className={`mv-app${pathname.startsWith("/chat") ? " is-chat" : ""}`}>

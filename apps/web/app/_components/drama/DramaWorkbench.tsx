@@ -3,6 +3,7 @@
 import "../../mivoDesign.css";
 
 import {
+  ArrowLeft,
   ArrowRight,
   BookOpenText,
   CheckCircle2,
@@ -20,7 +21,7 @@ import {
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import type { DramaDocumentKind } from "../../_features/drama/types";
-import { dramaStages as stages } from "../../_features/drama/productionStages";
+import { dramaPhases, dramaStages as stages } from "../../_features/drama/productionStages";
 import { useDramaDocuments } from "../../_features/drama/useDramaDocuments";
 import { useDramaProduction } from "../../_features/drama/useDramaProduction";
 import { useDramaProjects } from "../../_features/drama/useDramaProjects";
@@ -196,6 +197,21 @@ export function DramaWorkbench({ initialProjectId, initialStage }: {
     }
   }
 
+  function selectFlowGlobal() {
+    setSelectedEpisodeId(null);
+    setAgentContext({ scope: "global", episodeId: null, episodeTitle: null });
+  }
+
+  function selectFlowEpisode(episodeId: string) {
+    const episode = production.episodes.find((item) => item.id === episodeId);
+    setSelectedEpisodeId(episodeId);
+    setAgentContext({
+      scope: "episode",
+      episodeId,
+      episodeTitle: episode?.title ?? null,
+    });
+  }
+
   function selectGlobalScope() {
     setCanvasScope("global");
     setViewMode("canvas");
@@ -236,7 +252,6 @@ export function DramaWorkbench({ initialProjectId, initialStage }: {
 
   return (
     <main className="drama-studio-page">
-      <Link href="/drama" className="drama-production-back">返回项目画布</Link>
       <h1 className="visually-hidden">短剧制作</h1>
       {!project || creating ? (
         <>
@@ -418,6 +433,10 @@ export function DramaWorkbench({ initialProjectId, initialStage }: {
           <div className="drama-main-column">
             <section className={`drama-project-command ${viewMode}`}>
               <div className="drama-project-identity">
+                <Link href="/drama" className="drama-production-back" aria-label="返回项目画布">
+                  <ArrowLeft size={15} />
+                  画布
+                </Link>
                 <span>
                   <Clapperboard size={18} />
                 </span>
@@ -458,17 +477,30 @@ export function DramaWorkbench({ initialProjectId, initialStage }: {
               </div>
             </section>
 
-            <section className="drama-live-workspace">
-              <DramaScopeNavigator
-                projectTitle={project.title}
-                episodes={production.episodes}
-                scope={canvasScope}
-                selectedEpisodeId={selectedEpisodeId}
+            {viewMode === "flow" && (
+              <DramaProductionNav
                 activeStage={activeStage}
-                onGlobal={selectGlobalScope}
-                onEpisode={selectEpisodeScope}
+                episodes={production.episodes}
+                selectedEpisodeId={selectedEpisodeId}
+                showScope={productionFocusedStage || activeStage === "breakdown"}
                 onStage={selectStageScope}
+                onGlobal={selectFlowGlobal}
+                onEpisode={selectFlowEpisode}
               />
+            )}
+            <section className={`drama-live-workspace is-${viewMode}`}>
+              {viewMode === "canvas" && (
+                <DramaScopeNavigator
+                  projectTitle={project.title}
+                  episodes={production.episodes}
+                  scope={canvasScope}
+                  selectedEpisodeId={selectedEpisodeId}
+                  activeStage={activeStage}
+                  onGlobal={selectGlobalScope}
+                  onEpisode={selectEpisodeScope}
+                  onStage={selectStageScope}
+                />
+              )}
               <div className="drama-live-center">
               {viewMode === "canvas" ? (
                 <DramaCanvasBoard
@@ -645,6 +677,13 @@ export function DramaWorkbench({ initialProjectId, initialStage }: {
                         projectId={project.id}
                         aspectRatio={project.format}
                         refreshToken={workspaceVersion}
+                        onOpenBreakdown={() => selectStageScope("breakdown")}
+                        onOpenAgent={() =>
+                          openAgentForStage(
+                            "当前项目还没有分集。请先读取项目状态，规划分集、场次和镜头，不要直接启动图片或视频生成。",
+                            "replace",
+                          )
+                        }
                       />
                     ) : (
                       <div className="drama-empty-canvas">
@@ -656,7 +695,7 @@ export function DramaWorkbench({ initialProjectId, initialStage }: {
                         </p>
                       </div>
                     )}
-                    {productionFocusedStage && (
+                    {productionFocusedStage && production.episodes.length > 0 && (
                       <details className="drama-review-drawer">
                         <summary>
                           <span>审核与制作控制</span>
@@ -770,4 +809,86 @@ function documentTemplate(kind: DramaDocumentKind, idea: string) {
     "角色：",
     "对白：",
   ].join("\n");
+}
+
+function DramaProductionNav({
+  activeStage,
+  episodes,
+  selectedEpisodeId,
+  showScope,
+  onStage,
+  onGlobal,
+  onEpisode,
+}: {
+  activeStage: string;
+  episodes: ReturnType<typeof useDramaProduction>["episodes"];
+  selectedEpisodeId: string | null;
+  showScope: boolean;
+  onStage: (stageId: string) => void;
+  onGlobal: () => void;
+  onEpisode: (episodeId: string) => void;
+}) {
+  return (
+    <nav className="drama-production-nav" aria-label="短剧制作阶段">
+      <div className="drama-production-phases">
+        {dramaPhases.map((phase) => {
+          const PhaseIcon = phase.icon;
+          return (
+            <section key={phase.id}>
+              <header>
+                <PhaseIcon size={14} />
+                <strong>{phase.label}</strong>
+                <small>{phase.hint}</small>
+              </header>
+              <div>
+                {phase.stages.map((stageId) => {
+                  const stage = stages.find((item) => item.id === stageId);
+                  if (!stage) return null;
+                  const StageIcon = stage.icon;
+                  const order = stages.findIndex((item) => item.id === stageId) + 1;
+                  return (
+                    <button
+                      key={stage.id}
+                      type="button"
+                      className={activeStage === stage.id ? "active" : ""}
+                      aria-current={activeStage === stage.id ? "step" : undefined}
+                      title={stage.detail}
+                      onClick={() => onStage(stage.id)}
+                    >
+                      <span>{String(order).padStart(2, "0")}</span>
+                      <StageIcon size={14} />
+                      <strong>{stage.label}</strong>
+                    </button>
+                  );
+                })}
+              </div>
+            </section>
+          );
+        })}
+      </div>
+      {showScope && (
+        <div className="drama-production-scope">
+          <span>当前范围</span>
+          <button
+            type="button"
+            className={selectedEpisodeId ? "" : "active"}
+            onClick={onGlobal}
+          >
+            全局项目
+          </button>
+          {episodes.map((episode) => (
+            <button
+              key={episode.id}
+              type="button"
+              className={selectedEpisodeId === episode.id ? "active" : ""}
+              onClick={() => onEpisode(episode.id)}
+            >
+              第 {episode.episodeNumber} 集
+            </button>
+          ))}
+          {!episodes.length && <small>完成剧本后在这里选择分集</small>}
+        </div>
+      )}
+    </nav>
+  );
 }

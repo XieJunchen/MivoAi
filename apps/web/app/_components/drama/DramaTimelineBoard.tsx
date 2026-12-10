@@ -31,6 +31,8 @@ type DramaTimelineBoardProps = {
   projectId: string;
   aspectRatio: string;
   refreshToken?: number;
+  onOpenBreakdown?: () => void;
+  onOpenAgent?: () => void;
 };
 
 const subtitlePresets: Array<{
@@ -77,6 +79,8 @@ export function DramaTimelineBoard({
   projectId,
   aspectRatio,
   refreshToken = 0,
+  onOpenBreakdown,
+  onOpenAgent,
 }: DramaTimelineBoardProps) {
   const production = useDramaProduction(projectId);
   const library = useDramaAssets(projectId);
@@ -247,10 +251,16 @@ export function DramaTimelineBoard({
           <p>按剧情顺序审核镜头、对白、音频和整集时长，确认后进入合成。</p>
         </div>
         <div className="drama-timeline-summary">
-          <span><Clock3 size={13} /> {formatDuration(effectiveDuration)}</span>
-          <span>{shots.length} 个镜头</span>
-          <span>{clipsReady} 个成片就绪</span>
-          <span>{approvedShots} 个镜头已审核</span>
+          {production.episodes.length ? (
+            <>
+              <span><Clock3 size={13} /> {formatDuration(effectiveDuration)}</span>
+              <span>{shots.length} 个镜头</span>
+              <span>{clipsReady} 个成片就绪</span>
+              <span>{approvedShots} 个镜头已审核</span>
+            </>
+          ) : (
+            <span className="is-waiting"><Clock3 size={13} /> 等待分集</span>
+          )}
         </div>
       </header>
 
@@ -260,9 +270,28 @@ export function DramaTimelineBoard({
         </div>
       ) : !production.episodes.length ? (
         <div className="drama-timeline-empty">
-          <Film size={32} />
-          <strong>还没有分集</strong>
-          <p>先在镜头拆解阶段创建分集和镜头，再回到这里组织整集时间线。</p>
+          <div className="drama-timeline-empty-intro">
+            <span><Film size={26} /></span>
+            <div>
+              <strong>这里负责把镜头组装成最终成片</strong>
+              <p>分集和镜头准备完成后，在这里按剧情顺序排列画面、字幕与声音，审核通过后合成整集。</p>
+            </div>
+          </div>
+          <ol className="drama-timeline-empty-steps">
+            <li className="is-current"><span>1</span><div><strong>创建分集和镜头</strong><small>在“分集与镜头拆解”中完成</small></div></li>
+            <li><span>2</span><div><strong>生成镜头视频</strong><small>每个镜头通过审核后进入时间线</small></div></li>
+            <li><span>3</span><div><strong>补充字幕和声音</strong><small>对白、环境声、配乐和转场</small></div></li>
+            <li><span>4</span><div><strong>合成并导出</strong><small>检查整集时长与连续性</small></div></li>
+          </ol>
+          <div className="drama-timeline-empty-preview" aria-hidden="true">
+            <div><span>画面</span><i /><i /><i /><i /></div>
+            <div><span>字幕</span><i /><i /></div>
+            <div><span>声音</span><i /></div>
+          </div>
+          <div className="drama-timeline-empty-actions">
+            <button type="button" className="is-primary" onClick={onOpenBreakdown}>前往分集与镜头拆解</button>
+            <button type="button" onClick={onOpenAgent}><Sparkles size={14} /> 让 Agent 规划分集</button>
+          </div>
         </div>
       ) : (
         <div className="drama-timeline-layout">
