@@ -1,6 +1,6 @@
 "use client";
 
-import { Clapperboard, Film, LoaderCircle, Sparkles } from "lucide-react";
+import { Clapperboard, Film, LoaderCircle, Plus, Sparkles, X } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { saveDramaShotPrompt } from "../../../_features/drama/api";
 import type { DramaShot } from "../../../_features/drama/types";
@@ -41,6 +41,9 @@ export function StoryboardView({
 }: StudioViewProps) {
   const production = useDramaProduction(project.id);
   const library = useDramaAssets(project.id);
+  const [planOpen, setPlanOpen] = useState(false);
+  const [segmentSeconds, setSegmentSeconds] = useState<15 | 30>(15);
+  const [notice, setNotice] = useState("");
 
   useEffect(() => {
     if (!refreshToken) return;
@@ -63,21 +66,50 @@ export function StoryboardView({
   );
   const active = shots.find((item) => item.id === shotId) ?? shots[0] ?? null;
 
-  if (!shots.length) {
+  async function addEpisode() {
+    const created = await production.addEpisode(`第 ${episodes.length + 1} 集`);
+    setNotice(created ? "已新增一集" : production.notice || "新增失败");
+  }
+
+  function generateStoryboard() {
+    setPlanOpen(false);
+    onAskAgent(
+      `请根据已确认的剧本把当前分集拆成镜头，单个片段时长上限 ${segmentSeconds} 秒，` +
+        "为每个镜头写出场景、人物、动作、对白和镜头语言，并生成首帧。",
+    );
+  }
+
+  if (!episodes.length) {
     return (
       <section className="drs-empty">
         <Clapperboard size={26} />
-        <h2>还没有分镜</h2>
-        <p>剧本确认后，让 Agent 把每一集拆成镜头，再为每个镜头生成首帧和故事板。</p>
-        <button
-          type="button"
-          className="drs-btn is-primary"
-          onClick={() =>
-            onAskAgent("请读取已确认的剧本，拆分出分集、场次和镜头，并为每个镜头生成首帧。")
-          }
-        >
-          <Sparkles size={15} /> 让 Agent 拆分镜
-        </button>
+        <h2>还没有分集</h2>
+        <p>先新增一集，或者让 Agent 根据剧本直接拆分集和镜头。</p>
+        <div className="drs-card-actions">
+          <button
+            type="button"
+            className="drs-btn is-primary"
+            onClick={() => void addEpisode()}
+          >
+            <Plus size={14} /> 新增一集
+          </button>
+          <button
+            type="button"
+            className="drs-btn"
+            onClick={() => setPlanOpen(true)}
+          >
+            <Sparkles size={14} /> 让 Agent 拆分镜
+          </button>
+        </div>
+        {notice && <p className="drs-notice">{notice}</p>}
+        {planOpen && (
+          <PlanDialog
+            segmentSeconds={segmentSeconds}
+            onSegment={setSegmentSeconds}
+            onCancel={() => setPlanOpen(false)}
+            onConfirm={generateStoryboard}
+          />
+        )}
       </section>
     );
   }
@@ -93,6 +125,20 @@ export function StoryboardView({
           </p>
         </div>
         <div>
+          <button
+            type="button"
+            className="drs-btn is-small"
+            onClick={() => void addEpisode()}
+          >
+            <Plus size={13} /> 新增一集
+          </button>
+          <button
+            type="button"
+            className="drs-btn is-small is-primary"
+            onClick={() => setPlanOpen(true)}
+          >
+            <Sparkles size={13} /> 生成分镜
+          </button>
           {episodes.length > 1 && (
             <div className="drs-chips">
               <button
@@ -116,6 +162,23 @@ export function StoryboardView({
           )}
         </div>
       </header>
+
+      {notice && <p className="drs-notice">{notice}</p>}
+
+      {!shots.length && (
+        <section className="drs-empty">
+          <Clapperboard size={22} />
+          <h2>这一集还没有分镜</h2>
+          <p>选择单个片段的时长上限，让 Agent 直接拆出镜头。</p>
+          <button
+            type="button"
+            className="drs-btn is-primary"
+            onClick={() => setPlanOpen(true)}
+          >
+            <Sparkles size={14} /> 生成分镜
+          </button>
+        </section>
+      )}
 
       <div className="drs-grid">
         {shots.map((shot, index) => (
@@ -171,7 +234,80 @@ export function StoryboardView({
           onAskAgent={onAskAgent}
         />
       )}
+
+      {planOpen && (
+        <PlanDialog
+          segmentSeconds={segmentSeconds}
+          onSegment={setSegmentSeconds}
+          onCancel={() => setPlanOpen(false)}
+          onConfirm={generateStoryboard}
+        />
+      )}
     </>
+  );
+}
+
+function PlanDialog({
+  segmentSeconds,
+  onSegment,
+  onCancel,
+  onConfirm,
+}: {
+  segmentSeconds: 15 | 30;
+  onSegment: (value: 15 | 30) => void;
+  onCancel: () => void;
+  onConfirm: () => void;
+}) {
+  return (
+    <div className="drs-modal-backdrop" role="presentation" onClick={onCancel}>
+      <section
+        className="drs-modal"
+        role="dialog"
+        aria-modal="true"
+        aria-label="选择分镜方式"
+        onClick={(event) => event.stopPropagation()}
+      >
+        <header>
+          <div>
+            <h3>选择分镜方式</h3>
+            <p>按单个片段的时长上限选择规划策略。</p>
+          </div>
+          <button type="button" aria-label="关闭" onClick={onCancel}>
+            <X size={16} />
+          </button>
+        </header>
+        <div className="drs-plan-options">
+          {(
+            [
+              [15, "15 秒上限/片段", "分镜灵活，节奏快，适合多镜头叙事。"],
+              [30, "30 秒上限/片段", "长镜头更完整，适合单镜头内的表演与调度。"],
+            ] as const
+          ).map(([value, title, description]) => (
+            <button
+              key={value}
+              type="button"
+              className={`drs-plan-option${segmentSeconds === value ? " active" : ""}`}
+              onClick={() => onSegment(value)}
+            >
+              <strong>{title}</strong>
+              <span>{description}</span>
+            </button>
+          ))}
+        </div>
+        <footer>
+          <button type="button" className="drs-btn" onClick={onCancel}>
+            取消
+          </button>
+          <button
+            type="button"
+            className="drs-btn is-primary"
+            onClick={onConfirm}
+          >
+            生成分镜
+          </button>
+        </footer>
+      </section>
+    </div>
   );
 }
 

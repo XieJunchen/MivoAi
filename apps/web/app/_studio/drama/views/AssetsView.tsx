@@ -1,6 +1,13 @@
 "use client";
 
-import { ImageIcon, LoaderCircle, Save, Sparkles, Upload } from "lucide-react";
+import {
+  ImageIcon,
+  LoaderCircle,
+  Save,
+  Sparkles,
+  Upload,
+  X,
+} from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
   bindDramaEntityAsset,
@@ -9,6 +16,10 @@ import {
 import type { DramaEntity, DramaEntityKind } from "../../../_features/drama/types";
 import { useDramaAssets } from "../../../_features/drama/useDramaAssets";
 import { mediaAssetUrl } from "../../../_features/media/api";
+import {
+  loadSpeechVoices,
+  synthesizeSpeech,
+} from "../../../_features/media/processingApi";
 import {
   modelDefaults,
   promptKeyOf,
@@ -50,17 +61,35 @@ export function AssetsView({
   refreshToken,
 }: StudioViewProps) {
   const assets = doc.assets;
+  const [kindFilter, setKindFilter] = useState<"all" | DramaEntityKind>("all");
+  const [statusFilter, setStatusFilter] = useState<
+    "all" | "draft" | "ready" | "locked"
+  >("all");
   const sections = [
-    { label: "角色", nodes: assets.characters },
-    { label: "场景", nodes: assets.locations },
-    { label: "道具", nodes: assets.props },
-    { label: "服装", nodes: assets.costumes },
-    { label: "风格", nodes: assets.styles },
+    { kind: "character" as const, label: "角色", nodes: assets.characters },
+    { kind: "location" as const, label: "场景", nodes: assets.locations },
+    { kind: "prop" as const, label: "道具", nodes: assets.props },
+    { kind: "costume" as const, label: "服装", nodes: assets.costumes },
+    { kind: "style" as const, label: "风格", nodes: assets.styles },
   ];
-  const entity =
-    entities.find((item) => item.id === entityId) ??
-    entities[0] ??
-    null;
+  const statusOf = (node: (typeof assets.characters)[number]) =>
+    node.status === "locked"
+      ? ("locked" as const)
+      : node.primaryArtifact
+        ? ("ready" as const)
+        : ("draft" as const);
+  const visibleSections = sections
+    .filter((section) => kindFilter === "all" || section.kind === kindFilter)
+    .map((section) => ({
+      ...section,
+      nodes: section.nodes.filter(
+        (node) => statusFilter === "all" || statusOf(node) === statusFilter,
+      ),
+    }))
+    .filter((section) => section.nodes.length > 0);
+  const entity = entityId
+    ? entities.find((item) => item.id === entityId) ?? null
+    : null;
 
   if (!entities.length) {
     return (
@@ -103,10 +132,52 @@ export function AssetsView({
         </div>
       </header>
 
-      {sections.map(
+      <div className="drs-chips">
+        <button
+          type="button"
+          className={`drs-chip${kindFilter === "all" ? " active" : ""}`}
+          onClick={() => setKindFilter("all")}
+        >
+          全部 {entities.length}
+        </button>
+        {sections
+          .filter((section) => section.nodes.length > 0)
+          .map((section) => (
+            <button
+              key={section.kind}
+              type="button"
+              className={`drs-chip${kindFilter === section.kind ? " active" : ""}`}
+              onClick={() => setKindFilter(section.kind)}
+            >
+              {section.label} {section.nodes.length}
+            </button>
+          ))}
+      </div>
+
+      <div className="drs-chips">
+        {(
+          [
+            ["all", "全部状态"],
+            ["draft", "待成稿"],
+            ["ready", "已出图"],
+            ["locked", "已锁定"],
+          ] as const
+        ).map(([value, label]) => (
+          <button
+            key={value}
+            type="button"
+            className={`drs-chip${statusFilter === value ? " active" : ""}`}
+            onClick={() => setStatusFilter(value)}
+          >
+            {label}
+          </button>
+        ))}
+      </div>
+
+      {visibleSections.map(
         (section) =>
           section.nodes.length > 0 && (
-            <section key={section.label} className="drs-section">
+            <section key={section.kind} className="drs-section">
               <h3>
                 {section.label}
                 <span>{section.nodes.length}</span>
@@ -115,12 +186,11 @@ export function AssetsView({
                 {section.nodes.map((node) => {
                   const match = entities.find((entry) => entry.name === node.name);
                   return (
-                    <button
+                    <article
                       key={node.name}
-                      type="button"
-                      className={`drs-card${match?.id === entityId ? " active" : ""}`}
+                      className="drs-card"
                       onClick={() => match && onEntity(match.id)}
-                      style={{ textAlign: "left", cursor: "pointer" }}
+                      style={{ cursor: "pointer" }}
                     >
                       <div className="drs-media">
                         {node.primaryArtifact?.result?.assetId ? (
@@ -138,13 +208,36 @@ export function AssetsView({
                         )}
                       </div>
                       <div className="drs-card-body">
-                        <strong>{node.name}</strong>
+                        <div className="drs-card-title">
+                          <strong>{node.name}</strong>
+                          <span className={`drs-status is-${statusOf(node)}`}>
+                            {statusOf(node) === "locked"
+                              ? "已锁定"
+                              : statusOf(node) === "ready"
+                                ? "已出图"
+                                : "待成稿"}
+                          </span>
+                        </div>
                         <small>
                           {section.label}
                           {node.voice ? ` · 音色 ${node.voice.name}` : ""}
                         </small>
+                        <div className="drs-card-actions">
+                          <button
+                            type="button"
+                            className="drs-btn is-small"
+                            onClick={(event) => {
+                              event.stopPropagation();
+                              onAskAgent(
+                                `请为${section.label}「${node.name}」生成设定图，保持全剧风格一致。`,
+                              );
+                            }}
+                          >
+                            <Sparkles size={13} /> 生成
+                          </button>
+                        </div>
                       </div>
-                    </button>
+                    </article>
                   );
                 })}
               </div>
@@ -152,7 +245,18 @@ export function AssetsView({
           ),
       )}
 
-      {entity && <AssetEditor projectId={project.id} entity={entity} refreshToken={refreshToken} />}
+      {!visibleSections.length && (
+        <p className="drs-notice">当前筛选下没有资产。</p>
+      )}
+
+      {entity && (
+        <AssetEditor
+          projectId={project.id}
+          entity={entity}
+          refreshToken={refreshToken}
+          onClose={() => onEntity(null)}
+        />
+      )}
     </>
   );
 }
@@ -161,10 +265,12 @@ function AssetEditor({
   projectId,
   entity,
   refreshToken,
+  onClose,
 }: {
   projectId: string;
   entity: DramaEntity;
   refreshToken: number;
+  onClose: () => void;
 }) {
   const library = useDramaAssets(projectId);
   const models = useModelSettings();
@@ -174,6 +280,14 @@ function AssetEditor({
   const [name, setName] = useState("");
   const [description, setDescription] = useState("");
   const [voiceName, setVoiceName] = useState("");
+  const [voiceRate, setVoiceRate] = useState(0);
+  const [voices, setVoices] = useState<
+    Array<{ name: string; culture: string; gender?: string }>
+  >([]);
+  const [sampleText, setSampleText] = useState("");
+  const [sampleUrl, setSampleUrl] = useState("");
+  const [sampleBusy, setSampleBusy] = useState(false);
+  const [sampleError, setSampleError] = useState("");
   const [prompts, setPrompts] = useState<Record<string, string>>({});
   const [notice, setNotice] = useState("");
 
@@ -188,9 +302,19 @@ function AssetEditor({
     setName(entity.name);
     setDescription(entity.description);
     setVoiceName(entity.voiceName ?? "");
+    setVoiceRate(entity.voiceRate ?? 0);
+    setSampleText(`你好，我是${entity.name}，这是我的声音示例。`);
+    setSampleUrl("");
+    setSampleError("");
     setPrompts({});
     setNotice("");
   }, [entity.id]);
+
+  useEffect(() => {
+    void loadSpeechVoices()
+      .then((result) => setVoices(result.voices))
+      .catch(() => setVoices([]));
+  }, []);
 
   const imageModel = useMemo(
     () =>
@@ -214,9 +338,27 @@ function AssetEditor({
       assetSlots: entity.assetSlots,
       profile: entity.profile,
       voiceName: voiceName || null,
-      voiceRate: entity.voiceRate,
+      voiceRate,
     });
     setNotice(saved ? "已保存" : library.notice || "保存失败");
+  }
+
+  async function generateSample() {
+    if (!voiceName || sampleBusy) return;
+    setSampleBusy(true);
+    setSampleError("");
+    try {
+      const result = await synthesizeSpeech(
+        sampleText.trim() || `你好，我是${entity.name}。`,
+        voiceName,
+        voiceRate,
+      );
+      setSampleUrl(mediaAssetUrl(result.assetId));
+    } catch (error) {
+      setSampleError((error as Error).message);
+    } finally {
+      setSampleBusy(false);
+    }
   }
 
   async function generateSlot(slotId: string, slotLabel: string) {
@@ -256,8 +398,23 @@ function AssetEditor({
   }
 
   return (
-    <section className="drs-section">
-      <h3>编辑 {entity.name}</h3>
+    <div className="drs-modal-backdrop" role="presentation" onClick={onClose}>
+    <section
+      className="drs-modal is-editor"
+      role="dialog"
+      aria-modal="true"
+      aria-label={`编辑 ${entity.name}`}
+      onClick={(event) => event.stopPropagation()}
+    >
+      <header>
+        <div>
+          <h3>编辑 {entity.name}</h3>
+          <p>{kindLabels[entity.kind]} · 设定图会作为参考图传给引用它的镜头</p>
+        </div>
+        <button type="button" aria-label="关闭" onClick={onClose}>
+          <X size={16} />
+        </button>
+      </header>
       {(notice || generation.error) && (
         <p className="drs-notice">{generation.error || notice}</p>
       )}
@@ -271,7 +428,26 @@ function AssetEditor({
             {entity.kind === "character" && (
               <label className="drs-field">
                 音色
-                <input className="drs-input" value={voiceName} onChange={(event) => setVoiceName(event.target.value)} />
+                <select
+                  className="drs-input"
+                  value={voiceName}
+                  onChange={(event) => {
+                    setVoiceName(event.target.value);
+                    setSampleUrl("");
+                  }}
+                >
+                  <option value="">未设置音色</option>
+                  {voices.map((voice) => (
+                    <option key={voice.name} value={voice.name}>
+                      {voice.name}
+                      {voice.culture ? ` · ${voice.culture}` : ""}
+                      {voice.gender ? ` · ${voice.gender}` : ""}
+                    </option>
+                  ))}
+                  {voiceName && !voices.some((voice) => voice.name === voiceName) && (
+                    <option value={voiceName}>{voiceName}</option>
+                  )}
+                </select>
               </label>
             )}
           </div>
@@ -279,6 +455,49 @@ function AssetEditor({
             设定描述
             <textarea className="drs-textarea" rows={4} value={description} onChange={(event) => setDescription(event.target.value)} />
           </label>
+          {entity.kind === "character" && (
+            <div className="drs-voice">
+              <label className="drs-field">
+                语速 {voiceRate > 0 ? `+${voiceRate}` : voiceRate}%
+                <input
+                  type="range"
+                  min={-50}
+                  max={50}
+                  step={5}
+                  value={voiceRate}
+                  onChange={(event) => setVoiceRate(Number(event.target.value))}
+                />
+              </label>
+              <label className="drs-field">
+                示例文本
+                <input
+                  className="drs-input"
+                  value={sampleText}
+                  placeholder="输入用来试听的台词"
+                  onChange={(event) => setSampleText(event.target.value)}
+                />
+              </label>
+              <div className="drs-card-actions">
+                <button
+                  type="button"
+                  className="drs-btn is-small"
+                  disabled={!voiceName || sampleBusy}
+                  onClick={() => void generateSample()}
+                >
+                  {sampleBusy ? (
+                    <LoaderCircle className="spin" size={13} />
+                  ) : (
+                    <Sparkles size={13} />
+                  )}
+                  {sampleBusy ? "生成中…" : "生成示例语音"}
+                </button>
+              </div>
+              {sampleError && <p className="drs-notice">{sampleError}</p>}
+              {sampleUrl && (
+                <audio controls src={sampleUrl} style={{ width: "100%" }} />
+              )}
+            </div>
+          )}
           <div className="drs-card-actions">
             <button type="button" className="drs-btn is-primary" disabled={library.saving} onClick={() => void saveBasics()}>
               <Save size={14} /> 保存
@@ -352,5 +571,6 @@ function AssetEditor({
         }}
       />
     </section>
+    </div>
   );
 }

@@ -1,5 +1,6 @@
 /* Drama studio: one stylesheet, one spacing scale, no legacy inheritance. */
 .drs {
+  --ui-font-scale: 1;
   --sp-1: 4px;
   --sp-2: 8px;
   --sp-3: 12px;
@@ -7,8 +8,8 @@
   --sp-5: 24px;
   --sp-6: 32px;
   --sp-7: 48px;
-  --radius: 12px;
-  --radius-lg: 16px;
+  --radius: 8px;
+  --radius-lg: 12px;
   --ink: #141a1f;
   --muted: #66737d;
   --faint: #8b98a1;
@@ -23,9 +24,12 @@
   --font-md: calc(15px * var(--ui-font-scale, 1.12));
   --font-lg: calc(19px * var(--ui-font-scale, 1.12));
   --font-xl: calc(24px * var(--ui-font-scale, 1.12));
+  --chip-bg: #f1f2f3;
+  --chip-ink: #4c545a;
+  --active-bg: #1b1f22;
   display: grid;
-  grid-template-columns: 92px minmax(0, 1fr) 380px;
-  gap: var(--sp-5);
+  grid-template-columns: 76px minmax(0, 1fr) 360px;
+  gap: 20px;
   align-items: stretch;
   min-width: 0;
   min-height: 0;
@@ -46,6 +50,9 @@ html[data-theme="dark"] .drs {
   --panel: #242522;
   --subtle: #20211e;
   --strong: #f0f0ee;
+  --chip-bg: #2c2d2a;
+  --chip-ink: #c9cac6;
+  --active-bg: #f0f0ee;
 }
 
 /* Shell */
@@ -63,16 +70,16 @@ html[data-theme="dark"] .drs {
 .drs-rail button {
   display: grid;
   justify-items: center;
-  gap: 6px;
-  min-height: 52px;
-  padding: var(--sp-2) var(--sp-1);
+  gap: 5px;
+  min-height: 48px;
+  padding: 6px 2px;
   border: 0;
-  border-radius: 10px;
+  border-radius: 9px;
   background: transparent;
   color: var(--muted);
   cursor: pointer;
-  font-size: var(--font-sm);
-  font-weight: 700;
+  font-size: calc(11px * var(--ui-font-scale, 1.12));
+  font-weight: 600;
   line-height: 1.2;
 }
 
@@ -81,13 +88,17 @@ html[data-theme="dark"] .drs {
 }
 
 .drs-rail button.active {
-  background: var(--strong);
+  background: var(--active-bg);
   color: var(--panel);
 }
 
+.drs-rail button:focus {
+  outline: none;
+}
+
 .drs-rail button:focus-visible {
-  outline: 2px solid var(--strong);
-  outline-offset: 2px;
+  outline: none;
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .3);
 }
 
 .drs-main {
@@ -210,14 +221,14 @@ html[data-theme="dark"] .drs {
 
 .drs-head h2 {
   margin: 0;
-  font-size: var(--font-xl);
+  font-size: calc(20px * var(--ui-font-scale, 1.12));
   letter-spacing: -.01em;
 }
 
 .drs-head p {
   margin: var(--sp-1) 0 0;
   color: var(--muted);
-  font-size: var(--font-sm);
+  font-size: calc(12px * var(--ui-font-scale, 1.12));
 }
 
 .drs-head > div:last-child {
@@ -231,14 +242,14 @@ html[data-theme="dark"] .drs {
   display: inline-flex;
   align-items: center;
   gap: var(--sp-2);
-  min-height: 36px;
-  padding: 0 var(--sp-4);
+  min-height: 32px;
+  padding: 0 var(--sp-3);
   border: 1px solid var(--line);
   border-radius: var(--radius);
   background: var(--panel);
   color: var(--ink);
   cursor: pointer;
-  font-size: var(--font-sm);
+  font-size: calc(12px * var(--ui-font-scale, 1.12));
   font-weight: 700;
   white-space: nowrap;
 }
@@ -259,9 +270,9 @@ html[data-theme="dark"] .drs {
 }
 
 .drs-btn.is-small {
-  min-height: 30px;
-  padding: 0 var(--sp-3);
-  font-size: var(--font-xs);
+  min-height: 28px;
+  padding: 0 10px;
+  font-size: calc(11px * var(--ui-font-scale, 1.12));
 }
 
 .drs-chips {
@@ -271,42 +282,41 @@ html[data-theme="dark"] .drs {
 }
 
 .drs-chip {
-  min-height: 30px;
-  padding: 0 var(--sp-3);
-  border: 1px solid var(--line);
+  min-height: 28px;
+  padding: 0 11px;
+  border: 0;
   border-radius: 999px;
-  background: var(--panel);
-  color: var(--muted);
+  background: var(--chip-bg);
+  color: var(--chip-ink);
   cursor: pointer;
-  font-size: var(--font-sm);
-  font-weight: 700;
+  font-size: calc(12px * var(--ui-font-scale, 1.12));
+  font-weight: 600;
   white-space: nowrap;
 }
 
 .drs-chip.active {
-  border-color: var(--strong);
-  background: var(--strong);
+  background: var(--active-bg);
   color: var(--panel);
 }
 
 .drs-tabs {
   display: inline-flex;
   gap: 2px;
-  padding: 3px;
-  border-radius: var(--radius);
-  background: var(--subtle);
+  padding: 2px;
+  border-radius: 9px;
+  background: var(--chip-bg);
 }
 
 .drs-tabs button {
-  min-height: 32px;
-  padding: 0 var(--sp-4);
+  min-height: 28px;
+  padding: 0 var(--sp-3);
   border: 0;
-  border-radius: 9px;
+  border-radius: 7px;
   background: transparent;
   color: var(--muted);
   cursor: pointer;
-  font-size: var(--font-sm);
-  font-weight: 700;
+  font-size: calc(12px * var(--ui-font-scale, 1.12));
+  font-weight: 600;
   white-space: nowrap;
 }
 
@@ -318,15 +328,16 @@ html[data-theme="dark"] .drs {
 
 .drs-card {
   border-radius: var(--radius-lg);
+  border: 1px solid var(--line);
   background: var(--panel);
-  box-shadow: 0 1px 2px rgba(16, 24, 32, .06), 0 8px 24px rgba(16, 24, 32, .06);
+  box-shadow: none;
   overflow: hidden;
 }
 
 .drs-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
-  gap: var(--sp-4);
+  grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+  gap: 14px;
 }
 
 .drs-media {
@@ -367,12 +378,39 @@ html[data-theme="dark"] .drs {
 
 .drs-card-body {
   display: grid;
-  gap: var(--sp-2);
-  padding: var(--sp-3) var(--sp-4) var(--sp-4);
+  gap: 6px;
+  padding: 12px 14px 14px;
 }
 
 .drs-card-body strong {
-  font-size: var(--font-md);
+  font-size: calc(14px * var(--ui-font-scale, 1.12));
+}
+
+.drs-card-title {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-2);
+}
+
+.drs-status {
+  padding: 1px 8px;
+  border-radius: 999px;
+  background: var(--subtle);
+  color: var(--muted);
+  font-size: var(--font-xs);
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.drs-status.is-ready {
+  background: color-mix(in srgb, var(--ok) 12%, var(--panel));
+  color: var(--ok);
+}
+
+.drs-status.is-locked {
+  background: var(--strong);
+  color: var(--panel);
 }
 
 .drs-card-body small {
@@ -404,7 +442,7 @@ html[data-theme="dark"] .drs {
   display: flex;
   align-items: center;
   gap: var(--sp-2);
-  font-size: var(--font-md);
+  font-size: calc(14px * var(--ui-font-scale, 1.12));
 }
 
 .drs-section > h3 span {
@@ -481,8 +519,8 @@ html[data-theme="dark"] .drs {
 
 .drs-scene {
   display: grid;
-  gap: var(--sp-3);
-  padding: var(--sp-5);
+  gap: 10px;
+  padding: 20px 24px;
 }
 
 .drs-scene header {
@@ -493,14 +531,14 @@ html[data-theme="dark"] .drs {
 
 .drs-scene p {
   margin: 0;
-  font-size: var(--font-md);
-  line-height: 1.8;
+  font-size: calc(14px * var(--ui-font-scale, 1.12));
+  line-height: 1.75;
 }
 
 .drs-dialogue {
   display: grid;
-  grid-template-columns: 96px minmax(0, 1fr);
-  gap: var(--sp-3);
+  grid-template-columns: 80px minmax(0, 1fr);
+  gap: 10px;
   align-items: baseline;
 }
 
@@ -598,4 +636,110 @@ html[data-theme="dark"] .drs {
     position: static;
     overflow-x: auto;
   }
+}
+
+/* Modal: storyboard planning strategy. */
+.drs-modal-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 200;
+  display: grid;
+  place-items: center;
+  padding: var(--sp-5);
+  background: rgba(10, 14, 17, .55);
+}
+
+.drs-modal {
+  width: min(720px, 100%);
+  display: grid;
+  gap: var(--sp-5);
+  padding: var(--sp-5);
+  border-radius: var(--radius-lg);
+  background: var(--panel);
+  box-shadow: 0 24px 64px rgba(0, 0, 0, .28);
+}
+
+.drs-modal header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--sp-3);
+}
+
+.drs-modal h3 {
+  margin: 0;
+  font-size: var(--font-lg);
+}
+
+.drs-modal p {
+  margin: var(--sp-1) 0 0;
+  color: var(--muted);
+  font-size: var(--font-sm);
+}
+
+.drs-modal header button {
+  width: 32px;
+  height: 32px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--panel);
+  color: var(--ink);
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+}
+
+.drs-plan-options {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--sp-3);
+}
+
+.drs-plan-option {
+  display: grid;
+  gap: var(--sp-2);
+  padding: var(--sp-5);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--panel);
+  color: var(--ink);
+  cursor: pointer;
+  text-align: left;
+}
+
+.drs-plan-option.active {
+  border-color: var(--strong);
+  box-shadow: inset 0 0 0 1px var(--strong);
+}
+
+.drs-plan-option strong {
+  font-size: var(--font-lg);
+}
+
+.drs-plan-option span {
+  color: var(--muted);
+  font-size: var(--font-sm);
+  line-height: 1.6;
+}
+
+.drs-modal footer {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--sp-2);
+}
+
+.drs-modal.is-editor {
+  width: min(960px, 100%);
+  max-height: 86vh;
+  overflow-y: auto;
+}
+
+/* Character voice: picker, rate and a generated sample line. */
+.drs-voice {
+  display: grid;
+  gap: 10px;
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--subtle);
 }
