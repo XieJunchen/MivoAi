@@ -1,5 +1,14 @@
 export type MessageStatus = "streaming" | "done" | "interrupted" | "error";
 
+export type ChatAttachment = {
+  id: string;
+  name: string;
+  kind: "image" | "video" | "audio" | "file";
+  mimeType?: string | null;
+  size?: number | null;
+  url: string;
+};
+
 export type ChatMessage = {
   id: string;
   role: "user" | "assistant";
@@ -9,6 +18,7 @@ export type ChatMessage = {
   reasoningTokens?: number;
   reasoningOpen?: boolean;
   toolCalls?: ChatToolCall[];
+  attachments?: ChatAttachment[];
 };
 
 export type ChatToolCall = {
@@ -72,5 +82,6 @@ export type SendMessageInput = {
   clientMessageId: string;
   providerId: string;
   modelId: string;
+  assetIds: string[];
   signal: AbortSignal;
 };

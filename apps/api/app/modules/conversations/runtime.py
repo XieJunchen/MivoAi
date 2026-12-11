@@ -25,3 +25,4 @@ class ActiveTurn:
     project_id: str | None = None
     workspace_path: str | None = None
     runtime_signature: str = ""
+    attachments: tuple[dict[str, object], ...] = ()

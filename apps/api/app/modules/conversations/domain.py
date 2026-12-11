@@ -38,6 +38,7 @@ class ConversationMessage:
     reasoning: str = ""
     reasoning_tokens: int = 0
     tool_calls: tuple[dict[str, object], ...] = ()
+    attachments: tuple[dict[str, object], ...] = ()
 
 
 @dataclass(frozen=True, slots=True)

@@ -88,7 +88,7 @@ export function MivoAgentWorkspace() {
                 canSend={canSend}
                 onChange={chat.setInput}
                 onModelChange={(id) => void modelSettings.selectModel(id)}
-                onSend={() => void chat.sendMessage(chat.input)}
+                onSend={(attachments) => void chat.sendMessage(chat.input, "", attachments)}
                 onStop={() => void chat.stopReply()}
               />
               {chat.notice && <p className="mv-alert">{chat.notice}</p>}
@@ -115,7 +115,7 @@ export function MivoAgentWorkspace() {
                 canSend={canSend}
                 onChange={chat.setInput}
                 onModelChange={(id) => void modelSettings.selectModel(id)}
-                onSend={() => void chat.sendMessage(chat.input)}
+                onSend={(attachments) => void chat.sendMessage(chat.input, "", attachments)}
                 onStop={() => void chat.stopReply()}
               />
             </div>

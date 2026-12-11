@@ -1,5 +1,6 @@
 import asyncio
 import threading
+from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
@@ -453,3 +454,102 @@ def test_one_session_socket_handles_multiple_turns_and_validation_errors(tmp_pat
             assert socket.receive_json() == {"type": "pong"}
         history = client.get(f"/api/conversations/{cid}/messages").json()
         assert len(history["messages"]) == 4
+
+
+def test_attachment_only_turn_reaches_codex_and_persists_metadata(tmp_path) -> None:
+    codex = FakeCodexClient()
+    app = create_app(codex, database_path=tmp_path / "attachments.db")
+    with TestClient(app) as client:
+        conversation_id = client.post("/api/conversations").json()["id"]
+        uploaded = client.post(
+            "/api/assets/upload",
+            files=[
+                ("files", ("reference.png", b"image-bytes", "image/png")),
+                ("files", ("voice.mp3", b"audio-bytes", "audio/mpeg")),
+                (
+                    "files",
+                    (
+                        "script.docx",
+                        b"document-bytes",
+                        "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+                    ),
+                ),
+            ],
+        ).json()["assetIds"]
+        events = send_turn(
+            client,
+            conversation_id,
+            {"message": "", "clientMessageId": "attachments-1", "assetIds": uploaded},
+        )
+        history = client.get(
+            f"/api/conversations/{conversation_id}/messages"
+        ).json()
+
+    assert events[-1]["type"] == "done"
+    assert [item["kind"] for item in codex.last_attachments] == [
+        "image",
+        "audio",
+        "file",
+    ]
+    assert [item["name"] for item in codex.last_attachments] == [
+        "reference.png",
+        "voice.mp3",
+        "script.docx",
+    ]
+    assert all(Path(str(item["path"])).is_file() for item in codex.last_attachments)
+    assert [item["name"] for item in history["messages"][0]["attachments"]] == [
+        "reference.png",
+        "voice.mp3",
+        "script.docx",
+    ]
+    assert history["messages"][0]["content"] == ""
+
+
+def test_missing_attachment_is_rejected_before_turn_start(tmp_path) -> None:
+    app = create_app(FakeCodexClient(), database_path=tmp_path / "missing.db")
+    with TestClient(app) as client:
+        conversation_id = client.post("/api/conversations").json()["id"]
+        events = send_turn(
+            client,
+            conversation_id,
+            {
+                "message": "查看附件",
+                "clientMessageId": "missing-1",
+                "assetIds": ["unknown-asset"],
+            },
+        )
+
+    assert events[-1]["type"] == "error"
+    assert events[-1]["code"] == 400
+
+
+def test_app_server_turn_input_uses_native_attachment_types() -> None:
+    items = CodexAppServerClient._turn_input(
+        "分析这些参考",
+        [
+            {
+                "kind": "image",
+                "path": "C:/workspace/reference.png",
+                "name": "reference.png",
+            },
+            {"kind": "audio", "path": "C:/workspace/voice.mp3", "name": "voice.mp3"},
+            {
+                "kind": "file",
+                "path": "C:/workspace/script.docx",
+                "name": "script.docx",
+            },
+            {"kind": "video", "path": "C:/workspace/shot.mp4", "name": "shot.mp4"},
+        ],
+    )
+
+    assert items == [
+        {"type": "text", "text": "分析这些参考"},
+        {"type": "localImage", "path": "C:/workspace/reference.png"},
+        {"type": "localAudio", "path": "C:/workspace/voice.mp3"},
+        {
+            "type": "mention",
+            "name": "script.docx",
+            "path": "C:/workspace/script.docx",
+        },
+        {"type": "mention", "name": "shot.mp4", "path": "C:/workspace/shot.mp4"},
+    ]

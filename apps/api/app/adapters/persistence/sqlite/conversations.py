@@ -49,6 +49,7 @@ class ConversationRepository:
             reasoning=row["reasoning_text"] or "",
             reasoning_tokens=row["reasoning_tokens"] or 0,
             tool_calls=tuple(_decode_tool_calls(row["tool_calls_json"])),
+            attachments=tuple(_decode_tool_calls(row["attachments_json"])),
         )
 
     def list_conversations(self) -> list[Conversation]:
@@ -226,6 +227,7 @@ class ConversationRepository:
                     messages.content,
                     messages.status,
                     messages.tool_calls_json,
+                    messages.attachments_json,
                     turns.reasoning_text,
                     turns.reasoning_tokens
                 FROM messages
@@ -238,7 +240,11 @@ class ConversationRepository:
         return [self._to_message(row) for row in rows]
 
     def create_turn_with_messages(
-        self, conversation_id: str, client_message_id: str, user_content: str
+        self,
+        conversation_id: str,
+        client_message_id: str,
+        user_content: str,
+        attachments: list[dict[str, object]] | None = None,
     ) -> TurnRecord:
         """Create the local turn, user message, and assistant placeholder atomically."""
 
@@ -254,10 +260,17 @@ class ConversationRepository:
             )
             connection.execute(
                 """
-                INSERT INTO messages (id, session_id, turn_id, role, content, status)
-                VALUES (?, ?, ?, 'user', ?, 'done')
+                INSERT INTO messages
+                    (id, session_id, turn_id, role, content, status, attachments_json)
+                VALUES (?, ?, ?, 'user', ?, 'done', ?)
                 """,
-                (turn.user_message_id, conversation_id, turn.id, user_content),
+                (
+                    turn.user_message_id,
+                    conversation_id,
+                    turn.id,
+                    user_content,
+                    json.dumps(attachments or [], ensure_ascii=False),
+                ),
             )
             connection.execute(
                 """

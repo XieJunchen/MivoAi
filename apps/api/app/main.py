@@ -102,7 +102,8 @@ def create_app(
         try:
             await codex_client.start()
         except Exception as exc:  # noqa: BLE001 - health endpoint exposes the failure
-            startup_error = str(exc)
+            logger.exception("event=codex.startup.failed")
+            startup_error = f"{type(exc).__name__}: {exc}".strip()
         api.state.startup_error = startup_error
         api.state.resumed_generation_tasks = (
             await generation_service.resume_interrupted()
@@ -249,4 +250,11 @@ if __name__ == "__main__":
         port=app_settings.api_port,
         reload=reload_enabled,
         app_dir=str(Path(__file__).resolve().parent.parent),
+        # Codex App Server runs as an asyncio subprocess, which the Windows
+        # selector loop used by uvicorn reload cannot create.
+        loop=(
+            "app.shared.asyncio_compat:windows_proactor_loop_factory"
+            if os.name == "nt"
+            else "auto"
+        ),
     )

@@ -60,6 +60,7 @@ export async function streamMessage(
         clientMessageId: input.clientMessageId,
         providerId: input.providerId,
         modelId: input.modelId,
+        assetIds: input.assetIds,
       }),
       signal: input.signal,
     },

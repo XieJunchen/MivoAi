@@ -282,6 +282,7 @@ class CodexAppServerClient:
         *,
         cwd: Path | None = None,
         shared_roots: list[Path] | None = None,
+        attachments: list[dict[str, object]] | None = None,
     ) -> AsyncIterator[CodexEvent]:
         """Start one turn and normalize relevant App Server notifications."""
 
@@ -319,7 +320,7 @@ class CodexAppServerClient:
                 "turn/start",
                 {
                     "threadId": active_thread_id,
-                    "input": [{"type": "text", "text": message}],
+                    "input": self._turn_input(message, attachments or []),
                     "cwd": str((active_cwd or self.workspace).resolve()),
                     "approvalPolicy": "never",
                     "sandboxPolicy": self._workspace_sandbox_policy(active_cwd),
@@ -350,6 +351,34 @@ class CodexAppServerClient:
                 subscribers.discard(queue)
                 if not subscribers:
                     self._subscribers.pop(active_thread_id, None)
+
+    @staticmethod
+    def _turn_input(
+        message: str, attachments: list[dict[str, object]]
+    ) -> list[dict[str, Any]]:
+        """Map product attachments to the App Server UserInput union."""
+
+        items: list[dict[str, Any]] = []
+        if message:
+            items.append({"type": "text", "text": message})
+        for attachment in attachments:
+            path = str(attachment.get("path") or "")
+            if not path:
+                continue
+            kind = str(attachment.get("kind") or "file")
+            if kind == "image":
+                items.append({"type": "localImage", "path": path})
+            elif kind == "audio":
+                items.append({"type": "localAudio", "path": path})
+            else:
+                items.append(
+                    {
+                        "type": "mention",
+                        "name": str(attachment.get("name") or Path(path).name),
+                        "path": path,
+                    }
+                )
+        return items
 
     async def _interrupt_turn(
         self,

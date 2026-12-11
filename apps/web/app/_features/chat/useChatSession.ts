@@ -8,7 +8,7 @@ import {
   streamMessage,
 } from "./api";
 import { applyServerEvent } from "./streamReducer";
-import type { ChatMessage } from "./types";
+import type { ChatAttachment, ChatMessage } from "./types";
 import type { Model } from "../models/types";
 
 type ChatSessionOptions = {
@@ -162,9 +162,13 @@ export function useChatSession({
     setRecoveringId(null);
   }
 
-  async function sendMessage(text: string, hiddenContext = "") {
+  async function sendMessage(
+    text: string,
+    hiddenContext = "",
+    attachments: ChatAttachment[] = [],
+  ) {
     const message = text.trim();
-    if (!message || isSending || recoveringId || abortRef.current) return;
+    if ((!message && !attachments.length) || isSending || recoveringId || abortRef.current) return;
     const version = viewVersion.current;
     const transportMessage = hiddenContext.trim()
       ? `${hiddenContext.trim()}\n\n用户消息：\n${message}`
@@ -174,6 +178,7 @@ export function useChatSession({
       id: crypto.randomUUID(),
       role: "user",
       content: message,
+      attachments,
     };
     const assistantId = crypto.randomUUID();
     setMessages((current) => [
@@ -206,6 +211,7 @@ export function useChatSession({
           clientMessageId: userMessage.id,
           providerId: selectedModel?.providerId ?? "codex_local",
           modelId: selectedModel?.id ?? "codex-local-default",
+          assetIds: attachments.map((attachment) => attachment.id),
           signal: controller.signal,
         },
         (event) => {

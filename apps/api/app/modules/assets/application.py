@@ -140,31 +140,7 @@ class AssetService:
         asset_type = _asset_type_for_mime(effective_mime)
         if asset_type == "file":
             asset_type = _asset_type_for_suffix(suffix)
-        if suffix not in {
-            ".png",
-            ".jpg",
-            ".jpeg",
-            ".webp",
-            ".bmp",
-            ".gif",
-            ".mp4",
-            ".webm",
-            ".mov",
-            ".mkv",
-            ".avi",
-            ".mp3",
-            ".wav",
-            ".flac",
-            ".ogg",
-            ".m4a",
-            ".txt",
-            ".json",
-            ".csv",
-            ".pdf",
-            ".srt",
-            ".ass",
-        }:
-            suffix = ""
+        # The stored name is a UUID plus the original suffix, so preserving it is safe.
         relative = (
             self._asset_dir
             / asset_type

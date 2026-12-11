@@ -183,6 +183,7 @@ def build_container(
         workspace_manager,
         creative_projects=creative_repository,
         quality_gate=creative_quality_policy,
+        attachments=asset_service,
     )
     creative_project_service = CreativeProjectService(
         creative_repository,

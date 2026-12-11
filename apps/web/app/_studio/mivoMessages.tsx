@@ -3,7 +3,10 @@
 import {
   ChevronDown,
   ChevronRight,
+  FileText,
+  Film,
   LoaderCircle,
+  Music2,
   TriangleAlert,
   Wrench,
 } from "lucide-react";
@@ -61,6 +64,32 @@ export function MivoMessages({ messages, cursor, bottomRef, onLoadOlder, onToggl
                       {call.arguments && <pre>{JSON.stringify(call.arguments, null, 2)}</pre>}
                       {call.result && <pre>{call.result.slice(0, 1600)}</pre>}
                     </details>
+                  ))}
+                </div>
+              ) : null}
+
+              {message.attachments?.length ? (
+                <div className="mv-message-attachments">
+                  {message.attachments.map((attachment) => (
+                    <a
+                      key={attachment.id}
+                      className={`mv-message-attachment is-${attachment.kind}`}
+                      href={backendResourceUrl(attachment.url)}
+                      target="_blank"
+                      rel="noreferrer"
+                      title={attachment.name}
+                    >
+                      {attachment.kind === "image" ? (
+                        <img src={backendResourceUrl(attachment.url)} alt="" loading="lazy" />
+                      ) : attachment.kind === "video" ? (
+                        <Film size={18} />
+                      ) : attachment.kind === "audio" ? (
+                        <Music2 size={18} />
+                      ) : (
+                        <FileText size={18} />
+                      )}
+                      <span>{attachment.name}</span>
+                    </a>
                   ))}
                 </div>
               ) : null}

@@ -2880,3 +2880,155 @@ body main.drama-studio-page .drama-project-identity .drama-production-back {
   flex: 0 0 auto;
   white-space: nowrap;
 }
+/* Chat attachments */
+.mv-composer.is-dragging {
+  border-color: var(--mv-blue);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--mv-blue) 16%, transparent);
+}
+
+.mv-composer-attachments {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 12px 0;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.mv-composer-attachments::-webkit-scrollbar {
+  display: none;
+}
+
+.mv-composer-attachment {
+  position: relative;
+  display: grid;
+  width: 72px;
+  height: 72px;
+  flex: 0 0 72px;
+  place-items: center;
+  overflow: hidden;
+  border: 1px solid var(--mv-line);
+  border-radius: 10px;
+  background: var(--mv-panel2);
+  color: var(--mv-muted);
+}
+
+.mv-composer-attachment img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.mv-composer-attachment > span {
+  position: absolute;
+  inset: auto 0 0;
+  padding: 12px 5px 4px;
+  overflow: hidden;
+  background: linear-gradient(transparent, rgb(0 0 0 / 72%));
+  color: #fff;
+  font-size: 10px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.mv-composer-attachment > button {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  display: grid;
+  width: 20px;
+  height: 20px;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: rgb(0 0 0 / 62%);
+  color: #fff;
+  cursor: pointer;
+}
+
+.mv-composer-uploading {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 6px;
+  color: var(--mv-muted);
+  font-size: 12px;
+}
+
+.mv-composer-attachment-error {
+  margin: 8px 12px 0;
+  color: var(--mv-red);
+  font-size: 12px;
+}
+
+.mv-composer-add {
+  display: grid;
+  width: 34px;
+  height: 34px;
+  flex: 0 0 auto;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--mv-muted);
+  cursor: pointer;
+}
+
+.mv-composer-add:hover:not(:disabled) {
+  background: var(--mv-chat-hover);
+  color: var(--mv-ink);
+}
+
+.mv-composer-add:disabled {
+  cursor: default;
+  opacity: .45;
+}
+
+.mv-message-attachments {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+
+.mv-message-attachment {
+  display: inline-flex;
+  min-width: 0;
+  max-width: 280px;
+  align-items: center;
+  gap: 9px;
+  padding: 7px 10px 7px 7px;
+  border: 1px solid var(--mv-line);
+  border-radius: 10px;
+  background: var(--mv-panel2);
+  color: var(--mv-body);
+  font-size: 12px;
+  text-decoration: none;
+}
+
+.mv-message-attachment:hover {
+  border-color: var(--mv-line2);
+  background: var(--mv-panel3);
+}
+
+.mv-message-attachment img {
+  width: 44px;
+  height: 44px;
+  flex: 0 0 44px;
+  border-radius: 7px;
+  object-fit: cover;
+}
+
+.mv-message-attachment > svg {
+  flex: 0 0 auto;
+  color: var(--mv-muted);
+}
+
+.mv-message-attachment > span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}

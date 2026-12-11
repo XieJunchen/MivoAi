@@ -45,11 +45,18 @@ class CodexClient(Protocol):
         *,
         cwd: Path | None = None,
         shared_roots: list[Path] | None = None,
+        attachments: list[dict[str, object]] | None = None,
     ) -> AsyncIterator[CodexEvent]: ...
 
     def status(self) -> dict[str, Any]: ...
 
     def runtime_signature(self) -> str: ...
+
+
+class ConversationAttachmentGateway(Protocol):
+    """Resolve uploaded asset identifiers into local attachment records."""
+
+    def get(self, asset_id: str) -> dict[str, object]: ...
 
 
 class ConversationModelGateway(Protocol):
@@ -156,7 +163,11 @@ class ConversationRepositoryPort(Protocol):
     def list_messages(self, conversation_id: str) -> list[ConversationMessage]: ...
 
     def create_turn_with_messages(
-        self, conversation_id: str, client_message_id: str, user_content: str
+        self,
+        conversation_id: str,
+        client_message_id: str,
+        user_content: str,
+        attachments: list[dict[str, object]] | None = None,
     ) -> TurnRecord: ...
 
     def set_codex_turn(self, local_turn_id: str, codex_turn_id: str) -> None: ...

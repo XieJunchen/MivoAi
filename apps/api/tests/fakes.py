@@ -12,6 +12,7 @@ class FakeCodexClient:
         self.running = False
         self.runtime_signature_value = "test-runtime"
         self.threads_created = 0
+        self.last_attachments: list[dict[str, object]] = []
 
     async def start(self) -> None:
         self.running = True
@@ -49,7 +50,9 @@ class FakeCodexClient:
         *,
         cwd: Path | None = None,
         shared_roots: list[Path] | None = None,
+        attachments: list[dict[str, object]] | None = None,
     ) -> AsyncIterator[CodexEvent]:
+        self.last_attachments = list(attachments or [])
         yield {
             "type": "meta",
             "threadId": thread_id or "test-thread",

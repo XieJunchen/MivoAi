@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import asyncio
 import json
+import re
+import shutil
 from collections.abc import AsyncIterator
 from pathlib import Path
 from typing import Any
@@ -17,6 +19,7 @@ from app.modules.conversations.domain import (
 from app.modules.conversations.events import CodexEvent
 from app.modules.conversations.ports import (
     CodexClient,
+    ConversationAttachmentGateway,
     ConversationModelGateway,
     ConversationRepositoryPort,
     ConversationTaskRecorder,
@@ -30,6 +33,7 @@ from app.shared.errors import (
     ConversationBusyError,
     ConversationNotFoundError,
     DuplicateSubmissionError,
+    ProviderConfigurationError,
 )
 from app.shared.model_routing import TextModelRoute
 
@@ -64,6 +68,7 @@ class ConversationService:
         workspace_manager: ConversationWorkspacePort | None = None,
         creative_projects: CreativeProjectGateway | None = None,
         quality_gate: ConversationWorkspaceQualityGate | None = None,
+        attachments: ConversationAttachmentGateway | None = None,
     ) -> None:
         self._repository = repository
         self._codex = codex_client
@@ -73,6 +78,7 @@ class ConversationService:
         self._workspace_manager = workspace_manager
         self._creative_projects = creative_projects
         self._quality_gate = quality_gate
+        self._attachments = attachments
 
     def list_conversations(self) -> list[dict[str, Any]]:
         return [
@@ -140,6 +146,7 @@ class ConversationService:
                     "reasoning": message.reasoning,
                     "reasoningTokens": message.reasoning_tokens,
                     "toolCalls": list(message.tool_calls),
+                    "attachments": list(message.attachments),
                 }
                 for message in messages
             ],
@@ -177,9 +184,16 @@ class ConversationService:
             if not project:
                 raise ConversationNotFoundError("创作项目不存在")
 
+        attachment_records = self._resolve_attachments(command.asset_ids)
+        if attachment_records and route and route.runtime == "http":
+            raise ProviderConfigurationError("当前外部文本模型不支持附件，请切换本地 Codex")
+
         self._repository.start_submission(command.client_message_id, conversation_id)
         turn = self._repository.create_turn_with_messages(
-            conversation_id, command.client_message_id, command.message
+            conversation_id,
+            command.client_message_id,
+            command.message,
+            [self._public_attachment(record) for record in attachment_records],
         )
         queue: asyncio.Queue[CodexEvent | None] = asyncio.Queue()
         active_turn = ActiveTurn(
@@ -188,6 +202,7 @@ class ConversationService:
             assistant_message_id=turn.assistant_message_id,
         )
         active_turn.route = route
+        active_turn.attachments = tuple(attachment_records)
         if project:
             active_turn.project_id = command.creative_project_id
             active_turn.workspace_path = str(project["workspacePath"])
@@ -195,7 +210,8 @@ class ConversationService:
             active_turn.generation_task_id = self._task_recorder.start_text_task(
                 conversation_id=conversation_id,
                 turn_id=turn.id,
-                prompt=visible_user_message(command.message),
+                prompt=visible_user_message(command.message)
+                or "附件：" + "、".join(str(item["name"]) for item in attachment_records),
                 original_request=command.raw_request,
                 route=route,
                 client_request_id=command.client_message_id,
@@ -225,6 +241,64 @@ class ConversationService:
             active_turn.task.cancel()
             await asyncio.gather(active_turn.task, return_exceptions=True)
         return "interrupt_requested"
+
+    def _resolve_attachments(self, asset_ids: tuple[str, ...]) -> list[dict[str, object]]:
+        if not asset_ids:
+            return []
+        if not self._attachments:
+            raise ProviderConfigurationError("当前会话不支持附件")
+        records: list[dict[str, object]] = []
+        for asset_id in dict.fromkeys(asset_ids):
+            asset = self._attachments.get(asset_id)
+            local_path = str(asset.get("local_path") or "")
+            if not local_path:
+                raise ProviderConfigurationError(f"附件不存在：{asset_id}")
+            metadata = asset.get("metadata") or {}
+            filename = (
+                metadata.get("originalFilename")
+                if isinstance(metadata, dict)
+                else None
+            )
+            records.append(
+                {
+                    "id": asset_id,
+                    "name": str(filename or Path(local_path).name),
+                    "kind": str(asset.get("type") or "file"),
+                    "mimeType": asset.get("mime_type"),
+                    "size": asset.get("size"),
+                    "url": f"/api/assets/{asset_id}",
+                    "path": local_path,
+                }
+            )
+        return records
+
+    @staticmethod
+    def _public_attachment(record: dict[str, object]) -> dict[str, object]:
+        return {key: value for key, value in record.items() if key != "path"}
+
+    @staticmethod
+    def _prepare_attachment_inputs(
+        records: tuple[dict[str, object], ...],
+        workspace: Path | None,
+        turn_id: str,
+    ) -> list[dict[str, object]]:
+        if not records:
+            return []
+        root = (workspace or Path.cwd()) / ".attachments" / turn_id
+        root.mkdir(parents=True, exist_ok=True)
+        prepared: list[dict[str, object]] = []
+        for index, record in enumerate(records):
+            source = Path(str(record["path"]))
+            if not source.is_file():
+                raise ProviderConfigurationError(f"附件文件不存在：{record['name']}")
+            safe_name = (
+                re.sub(r"[^\w.\-()\[\] ]+", "_", str(record["name"])).strip()
+                or source.name
+            )
+            destination = root / f"{index + 1:02d}-{safe_name}"
+            shutil.copy2(source, destination)
+            prepared.append({**record, "path": str(destination.resolve())})
+        return prepared
 
     def _require_conversation(self, conversation_id: str) -> Conversation:
         conversation = self._repository.get_conversation(conversation_id)
@@ -290,7 +364,10 @@ class ConversationService:
             assert thread_id
             active_turn.thread_id = thread_id
             title = (
-                derive_conversation_title(command.message)
+                derive_conversation_title(
+                    command.message
+                    or (str(active_turn.attachments[0]["name"]) if active_turn.attachments else "")
+                )
                 if not conversation.thread_id
                 else conversation.title
             )
@@ -317,11 +394,23 @@ class ConversationService:
                     if item.turn_id != active_turn.local_turn_id
                 ]
                 chat_message = restore_conversation_context(history, command.message)
+            attachment_inputs = self._prepare_attachment_inputs(
+                active_turn.attachments,
+                workspace,
+                active_turn.local_turn_id or "turn",
+            )
+            if not chat_message and attachment_inputs:
+                chat_message = "请查看并分析本次上传的参考文件。"
+            chat_options: dict[str, Any] = {
+                "cwd": workspace,
+                "shared_roots": shared_roots,
+            }
+            if attachment_inputs:
+                chat_options["attachments"] = attachment_inputs
             async for event in self._codex.chat(
                 chat_message,
                 thread_id,
-                cwd=workspace,
-                shared_roots=shared_roots,
+                **chat_options,
             ):
                 if event["type"] == "meta":
                     active_turn.thread_id = event["threadId"]
@@ -531,6 +620,12 @@ def restore_conversation_context(
         if not item.content or item.role not in {"user", "assistant"}:
             continue
         content = visible_user_message(item.content) if item.role == "user" else item.content
+        if item.attachments:
+            names = "、".join(
+                str(attachment.get("name") or "附件")
+                for attachment in item.attachments
+            )
+            content = f"{content}\n[历史附件：{names}]".strip()
         records.append({"role": item.role, "content": content[-remaining:]})
         remaining -= len(content)
         if remaining <= 0:

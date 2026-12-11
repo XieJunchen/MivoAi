@@ -57,3 +57,15 @@ def install_windows_connection_reset_filter(
 
     filtered_handler._mivoai_reset_filter = True  # type: ignore[attr-defined]
     current_loop.set_exception_handler(filtered_handler)
+
+
+def windows_proactor_loop_factory() -> asyncio.AbstractEventLoop:
+    """Create a Windows Proactor loop for the uvicorn launcher.
+
+    Uvicorn switches to a selector loop whenever reload or multiple workers are
+    enabled, and the Windows selector loop cannot create asyncio subprocesses.
+    The Codex App Server client spawns its process through asyncio, so the
+    launcher keeps the Proactor loop instead of following uvicorn's default.
+    """
+
+    return asyncio.ProactorEventLoop()

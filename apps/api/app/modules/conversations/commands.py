@@ -13,5 +13,6 @@ class SendMessageCommand:
     client_message_id: str
     provider_id: str
     model_id: str | None
+    asset_ids: tuple[str, ...] = ()
     creative_project_id: str | None = None
     raw_request: dict[str, object] = field(default_factory=dict)
