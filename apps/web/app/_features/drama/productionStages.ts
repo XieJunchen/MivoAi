@@ -105,28 +105,4 @@ export const dramaStages = [
   },
 ] as const;
 
-export const dramaPhases = [
-  {
-    id: "script",
-    label: "剧本",
-    hint: "方向 · 设定 · 正文",
-    stages: ["brief", "bible", "script"],
-    icon: ScrollText,
-  },
-  {
-    id: "assets",
-    label: "制作资产库",
-    hint: "拆解 · 角色 · 场景",
-    stages: ["breakdown", "assets"],
-    icon: ImageIcon,
-  },
-  {
-    id: "storyboard",
-    label: "分镜",
-    hint: "画面 · 视频 · 成片",
-    stages: ["keyframes", "clips", "timeline"],
-    icon: Clapperboard,
-  },
-] as const;
-
 export type DramaStage = (typeof dramaStages)[number];

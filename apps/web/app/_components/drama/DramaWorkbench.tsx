@@ -5,7 +5,6 @@ import "../../mivoDesign.css";
 import {
   ArrowLeft,
   ArrowRight,
-  BookOpenText,
   CheckCircle2,
   Clapperboard,
   Clock3,
@@ -20,21 +19,14 @@ import {
 } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useState } from "react";
-import type { DramaDocumentKind } from "../../_features/drama/types";
-import { dramaPhases, dramaStages as stages } from "../../_features/drama/productionStages";
-import { useDramaDocuments } from "../../_features/drama/useDramaDocuments";
+import { dramaStages } from "../../_features/drama/productionStages";
 import { useDramaProduction } from "../../_features/drama/useDramaProduction";
 import { useDramaProjects } from "../../_features/drama/useDramaProjects";
-import { DramaAssetBoard } from "./DramaAssetBoard";
+import { DramaStudio } from "../../_studio/drama/DramaStudio";
+import { ThemeProvider } from "../shell/ThemeProvider";
 import { DramaAgentPanel } from "./DramaAgentPanel";
 import { DramaCanvasBoard } from "./DramaCanvasBoard";
-import { DramaClipBoard } from "./DramaClipBoard";
-import { DramaControlRoom } from "./DramaControlRoom";
-import { DramaKeyframeBoard } from "./DramaKeyframeBoard";
-import { DramaProductionBoard } from "./DramaProductionBoard";
-import { DramaScriptWorkspace } from "./DramaScriptWorkspace";
 import { DramaScopeNavigator } from "./DramaScopeNavigator";
-import { DramaTimelineBoard } from "./DramaTimelineBoard";
 
 const styles = ["电影写实", "东方古风", "悬疑冷调", "都市情感"];
 const storySeeds = [
@@ -57,28 +49,24 @@ const storySeeds = [
     format: "16:9",
   },
 ] as const;
-const documentKindByStage: Partial<Record<string, DramaDocumentKind>> = {
-  brief: "brief",
-  bible: "story_bible",
-  script: "script",
-};
 
-export function DramaWorkbench({ initialProjectId, initialStage }: {
+export function DramaWorkbench({
+  initialProjectId,
+  initialStage,
+}: {
   initialProjectId?: string;
   initialStage?: string;
 }) {
   const drama = useDramaProjects(initialProjectId);
-  const documents = useDramaDocuments(drama.project?.id ?? null);
   const production = useDramaProduction(drama.project?.id ?? null);
   const [idea, setIdea] = useState("");
   const [format, setFormat] = useState("9:16");
   const [style, setStyle] = useState(styles[0]);
   const [creating, setCreating] = useState(false);
-  const [draftContent, setDraftContent] = useState("");
-  const [viewMode, setViewMode] = useState<"canvas" | "flow">(initialStage ? "flow" : "canvas");
-  const [stageOverride, setStageOverride] = useState(initialStage);
-  const [targetShotId, setTargetShotId] = useState<string | null>(null);
-  const [workspaceVersion, setWorkspaceVersion] = useState(0);
+  const [viewMode, setViewMode] = useState<"canvas" | "flow">(
+    initialStage ? "flow" : "canvas",
+  );
+  const [flowStage, setFlowStage] = useState(initialStage);
   const [canvasScope, setCanvasScope] = useState<"global" | "episode">(
     "global",
   );
@@ -87,43 +75,21 @@ export function DramaWorkbench({ initialProjectId, initialStage }: {
   );
   const [embeddedAgentPrompt, setEmbeddedAgentPrompt] = useState("");
   const [mobileAgentOpen, setMobileAgentOpen] = useState(false);
+  const [workspaceVersion, setWorkspaceVersion] = useState(0);
   const [agentContext, setAgentContext] = useState<{
     scope: "global" | "episode" | "stage";
     episodeId: string | null;
     episodeTitle: string | null;
   }>({ scope: "global", episodeId: null, episodeTitle: null });
-  const project = drama.project;
-  const activeStage = stageOverride ?? project?.activeStage ?? stages[0].id;
-  const selected =
-    stages.find((stage) => stage.id === activeStage) ?? stages[0];
-  const Icon = selected.icon;
-  const documentKind = documentKindByStage[activeStage];
-  const activeDocument = documentKind
-    ? (documents.documents.find((document) => document.kind === documentKind) ??
-      null)
-    : null;
-  const productionFocusedStage = [
-    "assets",
-    "keyframes",
-    "clips",
-    "timeline",
-  ].includes(activeStage);
 
-  useEffect(() => {
-    if (!documentKind) {
-      setDraftContent("");
-      return;
-    }
-    setDraftContent(
-      activeDocument?.content ??
-        documentTemplate(documentKind, project?.idea ?? ""),
-    );
-  }, [activeDocument?.content, documentKind, project?.idea]);
+  const project = drama.project;
+  const activeStage = project?.activeStage ?? dramaStages[0].id;
+  const selected =
+    dramaStages.find((stage) => stage.id === activeStage) ?? dramaStages[0];
 
   useEffect(() => {
     if (!workspaceVersion) return;
     void production.refresh();
-    void documents.refresh();
     void drama.refresh();
     // The token is emitted once after a mutating Agent tool completes.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -149,67 +115,24 @@ export function DramaWorkbench({ initialProjectId, initialStage }: {
     setIdea("");
   }
 
-  async function saveStageDocument() {
-    if (!documentKind || !project) return;
-    await documents.save(
-      documentKind,
-      activeDocument?.title ??
-        {
-          brief: "项目创作说明",
-          story_bible: "故事圣经",
-          script: "剧本",
-        }[documentKind],
-      draftContent,
-    );
-  }
-
   function openAgentForStage(
     context?: string,
     mode: "append" | "replace" = "append",
   ) {
-    if (!project || !selected) return;
+    if (!project) return;
     const prompt =
       mode === "replace"
         ? (context?.trim() ?? "")
         : [
             `继续 MivoAi 短剧项目「${project.title}」，当前阶段是 ${selected.label}（${activeStage}）。`,
             context || "",
-            `请先调用 zaojing_get_drama_control_room 读取项目状态，再调用 zaojing_get_drama_roles 获取本阶段角色手册。`,
-            `本阶段交付物是：${selected.deliverable}。`,
-            activeStage === "brief" || activeStage === "bible"
-              ? "只在这一轮集中确认一次故事命题、受众、集数、单集时长、内容边界和视觉方向；确认后由你承担后续专业创作，不要反复要求我填写表单。"
-              : "AI 主导执行：读取已确认的方向和当前真实数据，直接完成本阶段专业草稿、按角色清单自审并修复明显问题，最后把可审核版本和关键取舍交给我。",
-            "除重大不可逆创意分歧、版权/内容边界、昂贵模型成本或我明确否决外，不要停下来让我逐项配置专业内容。",
-            "草稿只能通过短剧工具保存为待审版本，不要声称已经由我批准，也不要未经确认启动昂贵的图片或视频批量生成。",
-            `完成后用 zaojing_review_drama_stage 让相关角色逐项审核，并明确告诉我哪些问题需要我决定。项目 ID：${project.id}`,
+            "请先读取项目真实状态，再直接完成本阶段专业草稿、自审并修复明显问题，把可审核的版本和关键取舍交给我。",
+            "不要停下来让我逐项配置专业内容，只在重大不可逆分歧、内容边界、版权和成本上问我。",
+            `项目 ID：${project.id}`,
           ]
             .filter(Boolean)
             .join("\n");
     setEmbeddedAgentPrompt(prompt);
-  }
-
-  function openCanvasStage(stage: string) {
-    if (!project) return;
-    setViewMode("flow");
-    setStageOverride(undefined);
-    if (stage !== project.activeStage) {
-      void drama.updateStage(project.id, stage);
-    }
-  }
-
-  function selectFlowGlobal() {
-    setSelectedEpisodeId(null);
-    setAgentContext({ scope: "global", episodeId: null, episodeTitle: null });
-  }
-
-  function selectFlowEpisode(episodeId: string) {
-    const episode = production.episodes.find((item) => item.id === episodeId);
-    setSelectedEpisodeId(episodeId);
-    setAgentContext({
-      scope: "episode",
-      episodeId,
-      episodeTitle: episode?.title ?? null,
-    });
   }
 
   function selectGlobalScope() {
@@ -231,11 +154,8 @@ export function DramaWorkbench({ initialProjectId, initialStage }: {
   }
 
   function selectStageScope(stageId: string) {
+    setFlowStage(stageId);
     setViewMode("flow");
-    setStageOverride(undefined);
-    if (project && stageId !== project.activeStage) {
-      void drama.updateStage(project.id, stageId);
-    }
     setAgentContext({
       scope: "stage",
       episodeId: selectedEpisodeId,
@@ -245,14 +165,18 @@ export function DramaWorkbench({ initialProjectId, initialStage }: {
     });
   }
 
-  function openCanvasShot(shotId: string, stage: string) {
-    setTargetShotId(shotId);
-    openCanvasStage(stage);
+  function openCanvasStage(stage: string) {
+    selectStageScope(stage);
+  }
+
+  function openCanvasShot(_shotId: string, stage: string) {
+    selectStageScope(stage);
   }
 
   return (
-    <main className="drama-studio-page">
-      <h1 className="visually-hidden">短剧制作</h1>
+    <ThemeProvider>
+      <main className="drama-studio-page">
+        <h1 className="visually-hidden">短剧制作</h1>
       {!project || creating ? (
         <>
           <section className="drama-quickstart">
@@ -429,11 +353,17 @@ export function DramaWorkbench({ initialProjectId, initialStage }: {
           </section>
         </>
       ) : (
-        <div className="drama-split-layout">
+        <div
+          className={`drama-split-layout${viewMode === "flow" ? " is-studio" : ""}`}
+        >
           <div className="drama-main-column">
             <section className={`drama-project-command ${viewMode}`}>
               <div className="drama-project-identity">
-                <Link href="/drama" className="drama-production-back" aria-label="返回项目画布">
+                <Link
+                  href="/drama"
+                  className="drama-production-back"
+                  aria-label="返回项目画布"
+                >
                   <ArrowLeft size={15} />
                   画布
                 </Link>
@@ -477,19 +407,8 @@ export function DramaWorkbench({ initialProjectId, initialStage }: {
               </div>
             </section>
 
-            {viewMode === "flow" && (
-              <DramaProductionNav
-                activeStage={activeStage}
-                episodes={production.episodes}
-                selectedEpisodeId={selectedEpisodeId}
-                showScope={productionFocusedStage || activeStage === "breakdown"}
-                onStage={selectStageScope}
-                onGlobal={selectFlowGlobal}
-                onEpisode={selectFlowEpisode}
-              />
-            )}
-            <section className={`drama-live-workspace is-${viewMode}`}>
-              {viewMode === "canvas" && (
+            {viewMode === "canvas" ? (
+              <section className="drama-live-workspace is-canvas">
                 <DramaScopeNavigator
                   projectTitle={project.title}
                   episodes={production.episodes}
@@ -500,395 +419,79 @@ export function DramaWorkbench({ initialProjectId, initialStage }: {
                   onEpisode={selectEpisodeScope}
                   onStage={selectStageScope}
                 />
-              )}
-              <div className="drama-live-center">
-              {viewMode === "canvas" ? (
-                <DramaCanvasBoard
-                  projectId={project.id}
-                  projectTitle={project.title}
-                  visualStyle={project.visualStyle}
-                  activeStage={activeStage}
-                  scope={canvasScope}
-                  selectedEpisodeId={selectedEpisodeId}
-                  onScopeChange={setCanvasScope}
-                  onSelectEpisode={setSelectedEpisodeId}
-                  onOpenStage={openCanvasStage}
-                  onOpenShot={openCanvasShot}
-                  onOpenAgent={openAgentForStage}
-                  onScopeContextChange={setAgentContext}
-                  refreshToken={workspaceVersion}
-                />
-              ) : (
-                <section className="drama-workspace agent-closed">
-                  <article
-                    className={`drama-main-stage ${
-                      productionFocusedStage ? "production-focused" : ""
-                    }`}
-                  >
-                    {!productionFocusedStage && (
-                      <header className="drama-stage-workbar">
-                        <div>
-                          <span>
-                            <Icon size={15} />
-                            {selected.label}
-                          </span>
-                          <strong>{selected.deliverable}</strong>
-                          <small>{selected.detail}</small>
-                        </div>
-                        <div>
-                          <em>
-                            {activeDocument?.status === "approved"
-                              ? `v${activeDocument.version} 已审批`
-                              : activeDocument
-                                ? `v${activeDocument.version} 草稿`
-                                : "等待生成首版"}
-                          </em>
-                          {documentKind &&
-                            activeDocument?.status === "approved" && (
-                              <button
-                                type="button"
-                                disabled={
-                                  documents.saving || !draftContent.trim()
-                                }
-                                onClick={() =>
-                                  void documents.save(
-                                    documentKind,
-                                    activeDocument.title,
-                                    draftContent,
-                                  )
-                                }
-                              >
-                                <Plus size={14} />
-                                新版本
-                              </button>
-                            )}
-                          {documentKind &&
-                            activeDocument?.status !== "approved" && (
-                              <>
-                                <button
-                                  type="button"
-                                  disabled={
-                                    documents.saving || !draftContent.trim()
-                                  }
-                                  onClick={() => void saveStageDocument()}
-                                >
-                                  <BookOpenText size={14} />
-                                  保存草稿
-                                </button>
-                                <button
-                                  type="button"
-                                  disabled={!activeDocument || documents.saving}
-                                  onClick={() =>
-                                    activeDocument &&
-                                    void documents.approve(activeDocument.id)
-                                  }
-                                >
-                                  <CheckCircle2 size={14} />
-                                  审批通过
-                                </button>
-                              </>
-                            )}
-                          <button
-                            type="button"
-                            onClick={() => openAgentForStage()}
-                          >
-                            <Sparkles size={14} />
-                            {activeDocument ? "让 Agent 修订" : "让 Agent 起草"}
-                          </button>
-                        </div>
-                      </header>
-                    )}
-
-                    {documentKind ? (
-                      documentKind === "script" ? (
-                        <DramaScriptWorkspace
-                          script={activeDocument}
-                          storyBible={
-                            documents.documents.find(
-                              (document) => document.kind === "story_bible",
-                            ) ?? null
-                          }
-                          draftContent={draftContent}
-                          saving={documents.saving}
-                          onChangeDraft={setDraftContent}
-                          onSave={() => void saveStageDocument()}
-                          onApprove={() =>
-                            activeDocument &&
-                            void documents.approve(activeDocument.id)
-                          }
-                          onNext={() =>
-                            openCanvasStage("assets")
-                          }
-                        />
-                      ) : (
-                        <div className="drama-document-editor">
-                          <textarea
-                            value={draftContent}
-                            readOnly={activeDocument?.status === "approved"}
-                            onChange={(event) =>
-                              setDraftContent(event.target.value)
-                            }
-                            placeholder={`开始编写${selected.label}…`}
-                          />
-                          <div className="drama-document-editor-foot">
-                            <span>
-                              {documents.loading
-                                ? "正在读取文档…"
-                                : activeDocument?.updatedAt
-                                  ? `最近保存 ${activeDocument.updatedAt}`
-                                  : "尚未保存"}
-                            </span>
-                            {documents.notice && (
-                              <strong>{documents.notice}</strong>
-                            )}
-                          </div>
-                        </div>
-                      )
-                    ) : activeStage === "breakdown" ? (
-                      <DramaProductionBoard
-                        projectId={project.id}
-                        refreshToken={workspaceVersion}
-                      />
-                    ) : activeStage === "assets" ? (
-                      <DramaAssetBoard
-                        projectId={project.id}
-                        refreshToken={workspaceVersion}
-                        onOpenAgent={openAgentForStage}
-                      />
-                    ) : activeStage === "keyframes" ? (
-                      <DramaKeyframeBoard
-                        projectId={project.id}
-                        episodeId={selectedEpisodeId}
-                        initialShotId={targetShotId}
-                        refreshToken={workspaceVersion}
-                        onOpenAgent={openAgentForStage}
-                      />
-                    ) : activeStage === "clips" ? (
-                      <DramaClipBoard
-                        projectId={project.id}
-                        aspectRatio={project.format}
-                        episodeId={selectedEpisodeId}
-                        initialShotId={targetShotId}
-                        refreshToken={workspaceVersion}
-                        onOpenAgent={openAgentForStage}
-                      />
-                    ) : activeStage === "timeline" ? (
-                      <DramaTimelineBoard
-                        projectId={project.id}
-                        aspectRatio={project.format}
-                        refreshToken={workspaceVersion}
-                        onOpenBreakdown={() => selectStageScope("breakdown")}
-                        onOpenAgent={() =>
-                          openAgentForStage(
-                            "当前项目还没有分集。请先读取项目状态，规划分集、场次和镜头，不要直接启动图片或视频生成。",
-                            "replace",
-                          )
-                        }
-                      />
-                    ) : (
-                      <div className="drama-empty-canvas">
-                        <FolderKanban size={30} />
-                        <strong>还没有 {selected.label} 内容</strong>
-                        <p>
-                          Agent
-                          会把生成内容放在这里，并保留每一次重做、审批和版本记录。
-                        </p>
-                      </div>
-                    )}
-                    {productionFocusedStage && production.episodes.length > 0 && (
-                      <details className="drama-review-drawer">
-                        <summary>
-                          <span>审核与制作控制</span>
-                          <small>质量门、角色审核和批量运行</small>
-                        </summary>
-                        <DramaControlRoom
-                          projectId={project.id}
-                          episodeId={selectedEpisodeId}
-                          stage={activeStage}
-                          onOpenAgent={openAgentForStage}
-                          onApproved={() => void drama.refresh()}
-                          refreshToken={workspaceVersion}
-                        />
-                      </details>
-                    )}
-                  </article>
-                </section>
-              )}
-            </div>
-          </section>
+                <div className="drama-live-center">
+                  <DramaCanvasBoard
+                    projectId={project.id}
+                    projectTitle={project.title}
+                    visualStyle={project.visualStyle}
+                    activeStage={activeStage}
+                    scope={canvasScope}
+                    selectedEpisodeId={selectedEpisodeId}
+                    onScopeChange={setCanvasScope}
+                    onSelectEpisode={setSelectedEpisodeId}
+                    onOpenStage={openCanvasStage}
+                    onOpenShot={openCanvasShot}
+                    onOpenAgent={openAgentForStage}
+                    onScopeContextChange={setAgentContext}
+                    refreshToken={workspaceVersion}
+                  />
+                </div>
+              </section>
+            ) : (
+              <DramaStudio
+                key={flowStage ?? "studio"}
+                project={project}
+                initialStage={flowStage}
+                onOpenCanvas={() => setViewMode("canvas")}
+              />
+            )}
           </div>
-          <div
-            className={`drama-agent-column ${
-              mobileAgentOpen ? "mobile-open" : ""
-            }`}
-          >
-            <button
-              className="drama-mobile-agent-close"
-              type="button"
-              onClick={() => setMobileAgentOpen(false)}
-            >
-              关闭 Agent <X size={15} />
-            </button>
-            <DramaAgentPanel
-              projectId={project.id}
-              projectTitle={project.title}
-              episodeId={agentContext.episodeId}
-              stageId={activeStage}
-              scope={agentContext.scope}
-              scopeLabel={
-                agentContext.scope === "global"
-                  ? "全局项目"
-                  : agentContext.scope === "episode"
-                    ? `分集 · ${agentContext.episodeTitle ?? "未命名"}`
-                    : `阶段 · ${selected.label}`
-              }
-              stageLabel={selected.label}
-              threadKey={`mivo-drama-agent:${project.id}:${
-                agentContext.scope === "episode"
-                  ? `episode:${agentContext.episodeId ?? "current"}`
-                  : agentContext.scope === "stage"
-                    ? `stage:${activeStage}`
-                    : "global"
+
+          {viewMode === "canvas" && (
+            <div
+              className={`drama-agent-column ${
+                mobileAgentOpen ? "mobile-open" : ""
               }`}
-              externalPrompt={embeddedAgentPrompt}
-              onPromptConsumed={() => setEmbeddedAgentPrompt("")}
-              onWorkspaceChanged={() =>
-                setWorkspaceVersion((version) => version + 1)
-              }
-            />
-          </div>
-        </div>
-      )}
-    </main>
-  );
-}
-
-function documentTemplate(kind: DramaDocumentKind, idea: string) {
-  if (kind === "brief") {
-    return [
-      "一句话故事",
-      idea || "待填写",
-      "",
-      "目标观众",
-      "待填写",
-      "",
-      "视觉方向",
-      "待填写",
-      "",
-      "制作约束",
-      "单集时长、画幅、禁用元素和审核要求。",
-    ].join("\n");
-  }
-  if (kind === "story_bible") {
-    return [
-      "核心角色",
-      "- 姓名：",
-      "- 年龄与身份：",
-      "- 外貌与服装：",
-      "- 性格与目标：",
-      "",
-      "主要场景",
-      "- 地点：",
-      "- 时间与氛围：",
-      "",
-      "关键道具",
-      "- 名称：",
-      "- 剧情作用：",
-      "",
-      "连续性规则",
-      "- 不得改变的设定：",
-    ].join("\n");
-  }
-  return [
-    "第 1 集",
-    "",
-    "场次 1｜内景｜地点｜日/夜",
-    "",
-    "动作：",
-    "",
-    "角色：",
-    "对白：",
-  ].join("\n");
-}
-
-function DramaProductionNav({
-  activeStage,
-  episodes,
-  selectedEpisodeId,
-  showScope,
-  onStage,
-  onGlobal,
-  onEpisode,
-}: {
-  activeStage: string;
-  episodes: ReturnType<typeof useDramaProduction>["episodes"];
-  selectedEpisodeId: string | null;
-  showScope: boolean;
-  onStage: (stageId: string) => void;
-  onGlobal: () => void;
-  onEpisode: (episodeId: string) => void;
-}) {
-  return (
-    <nav className="drama-production-nav" aria-label="短剧制作阶段">
-      <div className="drama-production-phases">
-        {dramaPhases.map((phase) => {
-          const PhaseIcon = phase.icon;
-          return (
-            <section key={phase.id}>
-              <header>
-                <PhaseIcon size={14} />
-                <strong>{phase.label}</strong>
-                <small>{phase.hint}</small>
-              </header>
-              <div>
-                {phase.stages.map((stageId) => {
-                  const stage = stages.find((item) => item.id === stageId);
-                  if (!stage) return null;
-                  const StageIcon = stage.icon;
-                  const order = stages.findIndex((item) => item.id === stageId) + 1;
-                  return (
-                    <button
-                      key={stage.id}
-                      type="button"
-                      className={activeStage === stage.id ? "active" : ""}
-                      aria-current={activeStage === stage.id ? "step" : undefined}
-                      title={stage.detail}
-                      onClick={() => onStage(stage.id)}
-                    >
-                      <span>{String(order).padStart(2, "0")}</span>
-                      <StageIcon size={14} />
-                      <strong>{stage.label}</strong>
-                    </button>
-                  );
-                })}
-              </div>
-            </section>
-          );
-        })}
-      </div>
-      {showScope && (
-        <div className="drama-production-scope">
-          <span>当前范围</span>
-          <button
-            type="button"
-            className={selectedEpisodeId ? "" : "active"}
-            onClick={onGlobal}
-          >
-            全局项目
-          </button>
-          {episodes.map((episode) => (
-            <button
-              key={episode.id}
-              type="button"
-              className={selectedEpisodeId === episode.id ? "active" : ""}
-              onClick={() => onEpisode(episode.id)}
             >
-              第 {episode.episodeNumber} 集
-            </button>
-          ))}
-          {!episodes.length && <small>完成剧本后在这里选择分集</small>}
+              <button
+                className="drama-mobile-agent-close"
+                type="button"
+                onClick={() => setMobileAgentOpen(false)}
+              >
+                关闭 Agent <X size={15} />
+              </button>
+              <DramaAgentPanel
+                projectId={project.id}
+                projectTitle={project.title}
+                episodeId={agentContext.episodeId}
+                stageId={activeStage}
+                scope={agentContext.scope}
+                scopeLabel={
+                  agentContext.scope === "global"
+                    ? "全局项目"
+                    : agentContext.scope === "episode"
+                      ? `分集 · ${agentContext.episodeTitle ?? "未命名"}`
+                      : `阶段 · ${selected.label}`
+                }
+                stageLabel={selected.label}
+                threadKey={`mivo-drama-agent:${project.id}:${
+                  agentContext.scope === "episode"
+                    ? `episode:${agentContext.episodeId ?? "current"}`
+                    : agentContext.scope === "stage"
+                      ? `stage:${activeStage}`
+                      : "global"
+                }`}
+                externalPrompt={embeddedAgentPrompt}
+                onPromptConsumed={() => setEmbeddedAgentPrompt("")}
+                onWorkspaceChanged={() =>
+                  setWorkspaceVersion((version) => version + 1)
+                }
+              />
+            </div>
+          )}
         </div>
-      )}
-    </nav>
+        )}
+      </main>
+    </ThemeProvider>
   );
 }
